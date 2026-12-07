@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**scraperDesk Ticketing System Management**: a standalone, multi-tenant service-request (SR) desk extracted from outreach's Ticket 2.0 ("Service" section): one install serves many client organizations. Two independent npm projects, no root package.json, no git repo, no test suite:
+**scraperDesk Ticketing System Management**: a multi-tenant service-request (SR) / customer CRM desk, extracted from outreach's Ticket 2.0 ("Service" section): one install serves many client organizations. It's sold as part of **ScraperAI** (whose AI agent handles customers on WhatsApp, calls and web chat and can raise SRs here through an API client) and also works on its own (teams create and work SRs by hand). README's opening is the product description; keep its "Roadmap (not built yet)" honest. Two independent npm projects, no root package.json, no test suite:
 
 - `api/` — Node ≥18 + Express, plain CommonJS, port 3002. Mimics glacier's `/api/crm` routes and JSON shapes (service tickets only).
 - `web/` — Vue 2.7 + BootstrapVue + Vuex 3 + vue-router 3 (Vue CLI 5), port 8080. Same stack as outreach.
@@ -77,3 +77,8 @@ Domain rules enforced in `routes/tickets.js`:
 - Deliberately not ported from outreach: booking/customer/vehicle links, AI drafts, SR claims/incentives, Pusher and calls.
 - `views/AnalyticsPage.vue` (`/analytics`, every role) renders `GET /crm/analytics/report` in one call; period, custom dates and funnel live in the URL. Charts are hand-rolled SVG in `components/analytics/` (no chart library) coloured with `--sr-chart-*`; CSV export goes through `services/csv.js`.
 - The SR list (`views/TicketsPage.vue`) has List and Board views (`components/tickets/`). The board is read-only: one column per disposition, each loaded with `GET /crm/tickets?stage=…&outcome=all`. With no funnel picked, dispositions with the same name across funnels share a column. List/board choice is a per-viewer localStorage preference; filters and `page` live in the URL.
+
+## Production
+
+The repo is public: never commit hostnames, IPs, users, passwords or other server details. Where and how production runs (server, pm2, nginx, database, deploy steps) is in `CLAUDE.local.md`, which is gitignored and exists only on the maintainer's machine.
+
