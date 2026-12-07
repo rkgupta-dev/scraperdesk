@@ -5,7 +5,7 @@ const { hashPassword } = require("./auth");
 
 const [employeeId, password, ...nameParts] = process.argv.slice(2);
 if (!employeeId || !password) {
-  console.error("Usage: npm run superadmin -- <employeeId> <password> [name]");
+  console.error("Usage: npm run superadmin -- <email or username> <password> [name]");
   process.exit(1);
 }
 if (password.length < 6) {
@@ -27,7 +27,7 @@ async function main() {
     console.log(`Reset the password of super admin ${existing.employeeId}.`);
   } else if (db().agents.some(same)) {
     // Super admins sign in through any org, so their IDs must be unique everywhere.
-    console.error(`Employee ID ${employeeId} is already used by an org agent; pick another.`);
+    console.error(`${employeeId} is already used by an org agent; pick another login.`);
     return fail();
   } else {
     db().agents.push({

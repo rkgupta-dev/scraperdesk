@@ -3,8 +3,8 @@
 //   GET  /outreach/user/loggedin/info
 //   GET  /outreach/agents          → { agents } (this org's, inactive included; status 0/1)
 //
-// Employee IDs are unique per org, so the login takes the org's slug too. It
-// can be left out when the employee ID is unique across all orgs.
+// Logins (`employeeId`: an email or a username) are unique across all orgs,
+// so the org's slug the login also takes (for compatibility) can be left out.
 const express = require("express");
 const { db, save, nextId, now } = require("../db");
 const { hashPassword, verifyPassword, signToken, publicAgent, requireAuth, requireOrg, requireAdmin } = require("../auth");
@@ -16,7 +16,7 @@ const ROLES = ["ADMIN", "AGENT"];
 router.post("/profile/agent/v2/login", (req, res) => {
   const { employeeId, password, org: orgKey } = req.body || {};
   const empId = String(employeeId || "").trim().toLowerCase();
-  const invalid = () => res.status(401).json({ message: "Invalid employee ID or password." });
+  const invalid = () => res.status(401).json({ message: "That email/username and password don't match." });
 
   let org = null;
   let candidates = db().agents.filter((a) => a.employeeId.toLowerCase() === empId);
@@ -60,12 +60,12 @@ router.post("/outreach/agents", requireAdmin, (req, res) => {
   const { name, employeeId, password, role = "AGENT", email = null, mobile = null } = req.body || {};
   if (!name || !String(name).trim()) return res.status(400).json({ message: "Name is required." });
   const empId = String(employeeId || "").trim();
-  if (!empId) return res.status(400).json({ message: "Employee ID is required." });
+  if (!empId) return res.status(400).json({ message: "An email or username to sign in with is required." });
   if (!password || String(password).length < 6) return res.status(400).json({ message: "Password needs at least 6 characters." });
   if (!ROLES.includes(role)) return res.status(400).json({ message: `Role must be one of ${ROLES.join(", ")}.` });
   // Unique across every org: the login page doesn't ask for one.
   const taken = db().agents.some((a) => a.employeeId.toLowerCase() === empId.toLowerCase());
-  if (taken) return res.status(409).json({ message: `Employee ID ${empId} is taken.` });
+  if (taken) return res.status(409).json({ message: `${empId} is already used by another account.` });
   const agent = {
     id: nextId("agents"),
     orgId: req.org.id,

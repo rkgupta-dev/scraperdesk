@@ -43,8 +43,20 @@
         <b-form-group label="Name" label-size="sm">
           <b-form-input v-model.trim="form.name" size="sm"></b-form-input>
         </b-form-group>
-        <b-form-group label="Employee ID" label-size="sm">
-          <b-form-input v-model.trim="form.employeeId" size="sm" :disabled="!!form.id"></b-form-input>
+        <b-form-group
+          label="Email or username"
+          label-size="sm"
+          :description="form.id ? 'What they sign in with. It can\'t be changed.' : 'What they sign in with. Their work email is easiest; it can\'t be changed later.'"
+        >
+          <b-form-input
+            v-model.trim="form.employeeId"
+            size="sm"
+            placeholder="name@company.com"
+            :disabled="!!form.id"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
+          ></b-form-input>
         </b-form-group>
         <b-form-row>
           <b-col sm="6">
@@ -89,7 +101,7 @@ export default {
       ],
       fields: [
         { key: "name", label: "Name" },
-        { key: "employeeId", label: "Employee ID" },
+        { key: "employeeId", label: "Login" },
         { key: "email", label: "Email" },
         { key: "mobile", label: "Mobile" },
         { key: "openTickets", label: "Open SRs" },
@@ -140,7 +152,8 @@ export default {
       this.saving = true;
       try {
         if (id) await srApi.updateAgent(id, body);
-        else await srApi.createAgent({ ...body, employeeId });
+        // A login that is an email is also their contact email, unless one was given.
+        else await srApi.createAgent({ ...body, employeeId, email: body.email || (employeeId.includes("@") ? employeeId : "") });
         toast.success(id ? "Agent updated" : "Agent added");
         this.formOpen = false;
         this.load();

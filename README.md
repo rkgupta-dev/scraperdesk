@@ -76,7 +76,7 @@ On first start the API seeds `api/data/db.json` (or the MySQL database) with a s
 client orgs. Sign in with the org's login code in the Organization field (a
 super admin can leave it blank):
 
-| Organization | Employee ID | Password | Role |
+| Organization | Login | Password | Role |
 | --- | --- | --- | --- |
 | *(blank)* | SUPER001 | super123 | Super admin: manages every org |
 | `demo` | ADMIN001 | admin123 | Admin |
@@ -104,7 +104,8 @@ Give each client a login link: `http://<host>/login?org=<login code>`.
   prefix, a timezone (fixed UTC offset, no DST) used for "today", follow-ups
   and reports, a brand colour and logo, and optional default dispositions for
   new funnels. Agents, funnels and SRs all belong to one org and never see
-  another org's data. Employee IDs are unique per org.
+  another org's data. Each agent signs in with an email or username (the API's
+  `employeeId`), unique across every org, so the login page doesn't ask for an org.
 - **Roles**: `AGENT` and `ADMIN` belong to one org. `SUPER_ADMIN` has no org:
   it creates and edits orgs, and works inside one at a time by sending
   `X-Org-Id: <org id>` (the web app's org switcher). Super admins can't be
@@ -164,7 +165,7 @@ Errors are `{ message }`. The paths match what outreach's `src/services/crmTicke
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/profile/agent/v2/login` | `{ employeeId, password, org? }` → `{ userData: { ...agent, org, token } }`. `org` (login code) can be left out when the employee ID is unique across orgs |
+| POST | `/profile/agent/v2/login` | `{ employeeId, password, org? }` → `{ userData: { ...agent, org, token } }`. `employeeId` is the agent's login (email or username); `org` (login code) can be left out, logins are unique across orgs |
 | GET | `/outreach/user/loggedin/info` | the logged-in agent, with `org` |
 | GET | `/orgs/public/:slug` | no auth: `{ name, slug, brandColor, logoUrl }` for the login page |
 | GET / PATCH | `/orgs/current` | the current org's settings; PATCH is admin: `name, codePrefix, utcOffsetMinutes, brandColor, logoUrl, defaultDispositions` (`null` resets) |

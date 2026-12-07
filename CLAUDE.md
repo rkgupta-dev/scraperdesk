@@ -36,7 +36,7 @@ The paths and response shapes deliberately match glacier (backend) and outreach'
 - SR codes are `org.codePrefix` plus a per-org counter (`nextTicketCode`). They're unique only within an org, which is why `findTicket` takes an orgId.
 - "Today" and day boundaries come from `endOfToday(org)` and `startOfDay(org, ymd)`, a fixed UTC offset with no DST. Don't hard-code IST.
 - API clients (`db().apiClients`, `routes/apiClients.js`) authenticate with an `srk_` key (Bearer or `X-Api-Key`). `requireAuth` gives them a stand-in `req.agent` (`id: null`, role `API_CLIENT`) plus `req.apiClient`. Access is **deny-by-default** through `API_CLIENT_ROUTES` in `auth.js`: any new route an API client should reach must be added there with its scope. Log activities with `...actor(req)` rather than `agentId: req.agent.id`, and never treat `req.agent.id` as a real agent when `req.apiClient` is set (for example `"me"` or auto-assign).
-- Employee IDs are unique across all orgs (enforced when creating agents and orgs), because the login page doesn't ask for an org. The login API still accepts an optional `org` (slug) for compatibility.
+- Logins are unique across all orgs (enforced when creating agents and orgs), because the login page doesn't ask for an org. The API calls a login `employeeId` (glacier compatibility: never rename the field); everywhere people see it, it's **"Email or username"** ("Login" as a table column), never "Employee ID". A login that is an email is also filled in as the agent's email when none is given. The login API still accepts an optional `org` (slug) for compatibility.
 - `db.js` `migrate()` converts pre-tenant data into a `default` org on load. If you add a required field, add its backfill there.
 
 ## API architecture (`api/src`)
@@ -68,7 +68,7 @@ Domain rules enforced in `routes/tickets.js`:
 - **Design system:** `assets/theme.css` holds every token (`--sr-*` colours, type scale, 4px spacing, radii, shadows, motion, control heights: 36px with a mouse, 44px on touch and below 768px) and restyles Bootstrap's classes with them. `assets/app.css` has the app's utility classes. Don't hard-code colours or sizes in components; use the variables. `--sr-primary*` is the org's brand colour, set at runtime by `applyOrg` through `services/color.js` (darkened if needed to keep AA contrast).
 - **Icons:** Lucide via `<app-icon name="kebab-name">` (`components/ui/AppIcon.vue`). Only the icons imported in `src/icons.js` exist; add new ones there. Icon-only buttons use `IconButton`, which requires a `label` (its aria-label).
 - **Shared UI** lives in `components/ui/`: `PageHeader`, `EmptyState`, `IconButton`, `AppIcon`, plus `confirm.js` (`confirmDialog`) for every destructive action.
-- The product is branded **scraperDesk** (full name "scraperDesk Ticketing System Management", used in the tab title and login tagline; npm packages `scraperdesk-api` / `scraperdesk-web`). The login page has no Organization field: just employee ID and password.
+- The product is branded **scraperDesk** (full name "scraperDesk Ticketing System Management", used in the tab title and login tagline; npm packages `scraperdesk-api` / `scraperdesk-web`). The login page has no Organization field: just email or username, and password.
 
 ## Gotchas
 

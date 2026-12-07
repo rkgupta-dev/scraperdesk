@@ -5,11 +5,17 @@
         <img :src="logo" alt="scraperDesk" class="login-logo" />
       </h1>
       <p class="login-tagline">Ticketing System Management</p>
-      <p class="sr-meta mb-4">Sign in with your employee ID.</p>
-      <b-form-group label="Employee ID" label-size="sm">
+      <p class="sr-meta mb-4">Sign in with your work email or username.</p>
+      <b-form-group label="Email or username" label-for="login-id" label-size="sm">
         <b-form-input
+          id="login-id"
           v-model.trim="employeeId"
+          placeholder="you@company.com"
           autocomplete="username"
+          inputmode="email"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
           autofocus
         ></b-form-input>
       </b-form-group>
@@ -45,7 +51,7 @@ export default {
     return { logo, employeeId: "", password: "", loading: false, error: "" };
   },
   methods: {
-    // No organization field: employee IDs are unique across orgs, so the API finds the org.
+    // No organization field: logins (the API's employeeId) are unique across orgs, so the API finds the org.
     async login() {
       this.loading = true;
       this.error = "";

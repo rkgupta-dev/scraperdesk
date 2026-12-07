@@ -37,8 +37,15 @@
               </b-form-group>
             </b-col>
             <b-col md="4">
-              <b-form-group label="Employee ID" label-size="sm">
-                <b-form-input v-model.trim="admin.employeeId" size="sm" placeholder="ADMIN001"></b-form-input>
+              <b-form-group label="Admin's email or username" label-size="sm">
+                <b-form-input
+                  v-model.trim="admin.employeeId"
+                  size="sm"
+                  placeholder="admin@company.com"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                ></b-form-input>
               </b-form-group>
             </b-col>
             <b-col md="4">
@@ -115,7 +122,7 @@ export default {
       this.form = org
         ? EDITABLE.reduce((f, k) => ({ ...f, [k]: org[k] }), { id: org.id })
         : { id: null, name: "", slug: "", codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4e44d8", logoUrl: "", active: true };
-      this.admin = { name: "", employeeId: "ADMIN001", password: "" };
+      this.admin = { name: "", employeeId: "", password: "" };
       this.formOpen = true;
     },
     async save() {
@@ -126,7 +133,10 @@ export default {
       this.saving = true;
       try {
         if (id) await srApi.updateOrg(id, body);
-        else await srApi.createOrg({ ...body, admin: this.admin });
+        else {
+          const login = this.admin.employeeId;
+          await srApi.createOrg({ ...body, admin: { ...this.admin, email: login.includes("@") ? login : null } });
+        }
         toast.success(id ? "Organization saved" : "Organization created");
         this.formOpen = false;
         // Editing the org you're in changes its branding/timezone: reload it.

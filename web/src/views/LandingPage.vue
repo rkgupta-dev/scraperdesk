@@ -185,7 +185,7 @@ Authorization: Bearer srk_…
       <section class="lp-container lp-final-wrap">
         <div class="lp-final">
           <h2>Ready to clear the queue?</h2>
-          <p>Sign in with your employee ID. Your org is found for you.</p>
+          <p>Sign in with your work email or username. Your organization is found for you.</p>
           <router-link to="/login" class="lp-btn lp-btn-white lp-btn-lg">
             <app-icon name="log-in" :size="20" />Sign in
           </router-link>

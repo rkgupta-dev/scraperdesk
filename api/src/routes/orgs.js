@@ -132,11 +132,11 @@ router.post("/orgs", (req, res) => {
   const admin = body.admin || {};
   if (!String(admin.name || "").trim()) return res.status(400).json({ message: "The first admin needs a name." });
   const empId = String(admin.employeeId || "").trim();
-  if (!empId) return res.status(400).json({ message: "The first admin needs an employee ID." });
+  if (!empId) return res.status(400).json({ message: "The first admin needs an email or username to sign in with." });
   if (String(admin.password || "").length < 6) return res.status(400).json({ message: "Admin password needs at least 6 characters." });
   // Unique across every org: the login page doesn't ask for one.
   if (db().agents.some((a) => a.employeeId.toLowerCase() === empId.toLowerCase())) {
-    return res.status(409).json({ message: `Employee ID ${empId} is taken.` });
+    return res.status(409).json({ message: `${empId} is already used by another account.` });
   }
 
   const at = now();
