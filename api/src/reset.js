@@ -1,7 +1,13 @@
-// npm run reset — wipe the data file and start over from the seed.
-const fs = require("fs");
-const { DB_FILE } = require("./db");
+// npm run reset — wipe the data (the file, or every MySQL table) and start over from the seed.
+const { wipe, init, close, storage } = require("./db");
 
-if (fs.existsSync(DB_FILE)) fs.unlinkSync(DB_FILE);
-require("./db").db();
-console.log(`Reseeded ${DB_FILE}`);
+(async () => {
+  await wipe();
+  await init();
+  await close();
+  const s = storage();
+  console.log(`Reseeded ${s.kind} ${s.where}`);
+})().catch((err) => {
+  console.error(err.message);
+  process.exit(1);
+});

@@ -3,7 +3,7 @@
 // see routes/orgs.js and the org middleware in auth.js.
 const express = require("express");
 const cors = require("cors");
-const { db, DB_FILE } = require("./db");
+const { init, close, storage } = require("./db");
 
 const PORT = Number(process.env.PORT) || 3002;
 // Comma-separated origins; unset = allow all (local dev).
@@ -13,7 +13,10 @@ const app = express();
 app.use(cors(CORS_ORIGINS ? { origin: CORS_ORIGINS } : {}));
 app.use(express.json({ limit: "1mb" }));
 
-app.get("/api/health", (req, res) => res.json({ ok: true }));
+app.get("/api/health", (req, res) => {
+  const s = storage();
+  res.json({ ok: !s.failures, storage: s.kind, ...(s.failures ? { writeFailures: s.failures } : {}) });
+});
 app.use("/api", require("./routes/orgs"));
 app.use("/api", require("./routes/agents"));
 app.use("/api", require("./routes/pipelines"));
@@ -31,7 +34,27 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: "Something went wrong on the server." });
 });
 
-db(); // load (or seed) before taking requests
-app.listen(PORT, () => {
-  console.log(`scraperDesk API on http://localhost:${PORT}/api (data: ${DB_FILE})`);
-});
+// Load (or seed) before taking requests; on stop, finish the last write first.
+init()
+  .then(() => {
+    const server = app.listen(PORT, () => {
+      const s = storage();
+      console.log(`scraperDesk API on http://localhost:${PORT}/api (data: ${s.kind} ${s.where})`);
+    });
+    let stopping = false;
+    const stop = (signal) => {
+      if (stopping) return;
+      stopping = true;
+      console.log(`${signal}: finishing writes`);
+      server.close();
+      close()
+        .catch((err) => console.error(err))
+        .finally(() => process.exit(0));
+    };
+    process.on("SIGINT", () => stop("SIGINT"));
+    process.on("SIGTERM", () => stop("SIGTERM"));
+  })
+  .catch((err) => {
+    console.error("Could not load the data:", err.message);
+    process.exit(1);
+  });
