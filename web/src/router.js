@@ -4,13 +4,23 @@ import store from "@/store";
 
 Vue.use(VueRouter);
 
+const MainLayout = () => import("@/views/MainLayout.vue");
+const LandingPage = () => import("@/views/LandingPage.vue");
+// "/" is the public landing page when signed out and the app when signed in.
+const Home = {
+  name: "Home",
+  render(h) {
+    return h(store.getters.token ? MainLayout : LandingPage);
+  },
+};
+
 const router = new VueRouter({
   mode: "history",
   routes: [
     { path: "/login", name: "Login", component: () => import("@/views/LoginView.vue") },
     {
       path: "/",
-      component: () => import("@/views/MainLayout.vue"),
+      component: Home,
       meta: { requiresAuth: true },
       children: [
         { path: "", name: "Overview", component: () => import("@/views/OverviewPage.vue") },
@@ -33,8 +43,9 @@ const router = new VueRouter({
 
 router.beforeEach((to, from, next) => {
   const authed = !!store.getters.token;
-  if (to.matched.some((r) => r.meta.requiresAuth) && !authed) {
-    return next({ path: "/login", query: to.fullPath !== "/" ? { redirect: to.fullPath } : {} });
+  // Signed out, "/" shows the landing page (see Home); every other app route needs a login.
+  if (to.matched.some((r) => r.meta.requiresAuth) && !authed && to.path !== "/") {
+    return next({ path: "/login", query: { redirect: to.fullPath } });
   }
   if (to.path === "/login" && authed) return next("/");
   if (to.matched.some((r) => r.meta.admin) && !store.getters.isAdmin) return next("/");

@@ -75,6 +75,8 @@
   --sr-weight-regular: 400;
   --sr-weight-medium: 500;
   --sr-weight-semibold: 600;
+  --sr-weight-bold: 700;
+  --sr-weight-extrabold: 800;
 
   /* Spacing (4px grid) */
   --sr-space-1: 4px;
@@ -86,6 +88,8 @@
   --sr-space-8: 32px;
   --sr-space-10: 40px;
   --sr-space-12: 48px;
+  --sr-space-16: 64px;
+  --sr-space-24: 96px;
 
   /* Icon tones (stat cards, empty states) */
   --sr-tone-purple: #8b5cf6;
@@ -121,6 +125,30 @@
   --sr-sidebar-w: 260px;
   --sr-sidebar-w-collapsed: 76px;
   --sr-topbar-h: 64px;
+
+  /* Marketing (public landing page only; shares the scraperAI site's palette,
+     which is also the scraperDesk logo's sky → blue → violet). Not org-branded. */
+  --sr-mk-sky: #2188fa;
+  --sr-mk-blue: #1e38f4;
+  --sr-mk-violet: #5d24eb;
+  --sr-mk-ink: #0b1230;
+  --sr-mk-muted: #4b5163;
+  --sr-mk-body: #2b3040;
+  --sr-mk-tint: #f4f6ff;
+  --sr-mk-line: rgba(11, 18, 48, 0.08);
+  --sr-mk-sky-wash: #e6f1ff;
+  --sr-mk-violet-wash: #efe7ff;
+  --sr-mk-chip: #eaf0ff;
+  --sr-mk-dot-red: #ff5f57; /* macOS window controls on the landing mock */
+  --sr-mk-dot-yellow: #febc2e;
+  --sr-mk-dot-green: #28c840;
+  --sr-mk-gradient: linear-gradient(100deg, var(--sr-mk-sky) 0%, var(--sr-mk-blue) 50%, var(--sr-mk-violet) 100%);
+  --sr-mk-shadow-cta: 0 10px 24px rgba(30, 56, 244, 0.3);
+  --sr-mk-shadow-card: 0 20px 40px rgba(11, 18, 48, 0.08);
+  --sr-mk-shadow-lift: 0 16px 32px rgba(11, 18, 48, 0.08);
+  --sr-mk-text-display: clamp(2rem, 4.6vw, 3.4rem);
+  --sr-mk-text-section: clamp(1.6rem, 3vw, 2.4rem);
+  --sr-mk-text-lead: clamp(1rem, 1.6vw, 1.2rem);
 
   /* Legacy aliases (older components) */
   --sr-ink: var(--sr-text);
