@@ -1,13 +1,69 @@
-# scraperDesk Ticketing System Management
+# scraperDesk — customer CRM desk, part of ScraperAI
 
-scraperDesk is a standalone, multi-client service-request (SR) ticketing system, extracted from outreach's
-Ticket 2.0 (`/ticket2`, "Service" section). One install serves many client
-organizations, each with its own agents, funnels, SRs and branding. Two apps:
+scraperDesk is a CRM desk for managing customers' service requests (SRs): complaints,
+breakdowns, refunds, callbacks, bookings to confirm. A business's team records each
+request, owns it, follows up and closes it, with the full history kept.
+
+It works in two ways:
+
+- **On its own.** A team uses scraperDesk by hand to manage its clients' requests,
+  whether they came in by phone, walk-in, email or a message. No ScraperAI needed.
+- **With ScraperAI.** ScraperAI's AI agent talks to customers on **WhatsApp, phone
+  calls and website chat**; when a conversation needs people to act, it raises the SR
+  in scraperDesk itself and tells the customer the SR code. The team picks it up in
+  the same queue as everything else.
+
+Sold as part of the ScraperAI product, or on its own.
+
+## What a business gets
+
+- **One queue for every channel.** SRs created by the team itself, raised by the
+  ScraperAI agent (from WhatsApp, calls or web chat), or sent by the business's own
+  systems through API keys. Each SR carries the customer's mobile and name and a
+  reference (booking ID, vehicle number, order number).
+- **Its own workflow.** Funnels (queues such as "Vehicle Issues" or "Payments & Refunds")
+  with their own dispositions, each marking an SR open, resolved, unresolved or closed,
+  and able to require a reason or a follow-up time. SLA hours per funnel.
+- **Ownership and follow-ups.** Assignment, follow-ups with notes (overdue / due today
+  for each agent), and SLA due times.
+- **No duplicates.** One open SR per customer mobile per funnel: a second one points to
+  the existing SR.
+- **The full story.** Every change (created, disposition, assignment, comment,
+  follow-up, edit) is kept in the SR's activity log, with who made it, a person or a system.
+- **Reports.** Created vs closed, resolution rate, time to first response and to close,
+  per agent and per funnel, how SRs move between dispositions, close reasons, and the
+  age of the open backlog.
+- **Many businesses, one install.** Each client organization has its own agents,
+  funnels, SR code prefix, timezone, brand colour, logo and login link, and never sees
+  another's data.
+- **An API for everything else.** Scoped API keys let a website, a bot or a reporting
+  tool read, raise and update SRs (see [API clients](#api-clients)).
+
+## Connecting ScraperAI (optional)
+
+The link is scraperDesk's API. A business's admin creates an API client with the
+**Manage tickets** preset and gives its `srk_` key to ScraperAI. ScraperAI's agent then
+raises SRs through a *request action* (ScraperAI's actions: the customer confirms, the
+action calls `POST /api/crm/tickets` with the funnel, a title, the customer's mobile and
+name and a reference) and tells the customer the SR code it gets back (`SR000123`).
+This is set up per client in ScraperAI.
+
+### Roadmap (not built yet)
+
+- The conversation behind an SR (WhatsApp chat, call transcript, web chat) shown on the SR.
+- Customer updates sent from the SR (e.g. a WhatsApp message when it's resolved).
+- One customer view: every SR and conversation for a mobile number across channels.
+- International numbers: contact mobiles are validated as Indian 10-digit numbers for every org today.
+
+## The two apps
 
 | Folder | What | Port |
 | --- | --- | --- |
 | `api/` | Node + Express API. Same `/api/...` routes and JSON shapes as glacier's `/api/crm`, service tickets only | 3002 |
 | `web/` | Vue 2 + BootstrapVue SPA (the same stack as outreach) | 8080 |
+
+scraperDesk started as the "Service" section (Ticket 2.0) of Ontrack's outreach app, made
+standalone and multi-client; its routes still match glacier's, so either side can be swapped.
 
 ## Run it
 
@@ -148,7 +204,6 @@ Errors are `{ message }`. The paths match what outreach's `src/services/crmTicke
 
 ## Notes
 
-- Contact mobiles are still validated as Indian 10-digit numbers for every org.
 - Storage: a JSON file by default (`DB_FILE`, written atomically after each change), or
   MySQL 5.7+/MariaDB when `SQL_HOST` is set. With MySQL there's one table per collection
   (`orgs`, `agents`, `pipelines`, `stages`, `tickets`, `activities`, `api_clients`, plus
