@@ -1,23 +1,41 @@
 <template>
   <div class="landing">
+    <a class="lp-skip" href="#main">Skip to content</a>
+
     <header class="lp-nav">
       <div class="lp-container lp-nav-inner">
         <router-link to="/" class="lp-brand" aria-label="scraperDesk home">
           <img :src="logo" alt="scraperDesk" />
         </router-link>
         <nav class="lp-links" aria-label="Sections">
-          <a href="#features">Features</a>
-          <a href="#how">How it works</a>
-          <a href="#tenants">Multi-org</a>
-          <a href="#api">API</a>
+          <a v-for="item in nav" :key="item.id" :href="`#${item.id}`">{{ item.label }}</a>
         </nav>
-        <router-link to="/login" class="lp-btn lp-btn-brand lp-btn-sm">
-          <app-icon name="log-in" :size="18" />Sign in
-        </router-link>
+        <div class="lp-nav-actions">
+          <router-link to="/login" class="lp-signin">
+            <app-icon name="log-in" :size="18" />Sign in
+          </router-link>
+          <a :href="mailto" class="lp-btn lp-btn-brand lp-btn-sm">
+            <app-icon name="mail" :size="15" />Talk to us
+          </a>
+          <button
+            type="button"
+            class="lp-menu-btn"
+            :aria-expanded="String(menuOpen)"
+            aria-controls="lp-mobile-menu"
+            aria-label="Menu"
+            @click="menuOpen = !menuOpen"
+          >
+            <app-icon :name="menuOpen ? 'x' : 'menu'" :size="22" />
+          </button>
+        </div>
       </div>
+      <nav v-show="menuOpen" id="lp-mobile-menu" class="lp-mobile-menu" aria-label="Sections">
+        <a v-for="item in nav" :key="item.id" :href="`#${item.id}`" @click="menuOpen = false">{{ item.label }}</a>
+        <router-link to="/login">Sign in</router-link>
+      </nav>
     </header>
 
-    <main>
+    <main id="main">
       <!-- Hero -->
       <section class="lp-hero">
         <span class="lp-blob lp-blob-one" aria-hidden="true"></span>
@@ -39,15 +57,15 @@
               org gets its own agents, codes, timezone and branding.
             </p>
             <div class="lp-cta">
-              <router-link to="/login" class="lp-btn lp-btn-brand lp-btn-lg">
-                <app-icon name="log-in" :size="20" />Sign in to your desk
-              </router-link>
+              <a :href="mailto" class="lp-btn lp-btn-brand lp-btn-lg">
+                <app-icon name="mail" :size="20" />Talk to us
+              </a>
               <a href="#features" class="lp-btn lp-btn-outline lp-btn-lg">See what it does</a>
             </div>
             <ul class="lp-points">
-              <li><app-icon name="circle-check" :size="18" />One open SR per mobile per funnel</li>
-              <li><app-icon name="circle-check" :size="18" />Every change in the activity log</li>
-              <li><app-icon name="circle-check" :size="18" />Each org's data kept apart</li>
+              <li v-for="point in heroPoints" :key="point">
+                <app-icon name="circle-check" :size="18" />{{ point }}
+              </li>
             </ul>
           </div>
 
@@ -90,7 +108,7 @@
       <!-- Features -->
       <section id="features" class="lp-section">
         <div class="lp-container">
-          <div class="lp-section-head">
+          <div v-reveal class="lp-section-head">
             <span class="lp-eyebrow">What it does</span>
             <h2 class="lp-section-title">Everything a service desk needs, nothing it doesn't</h2>
             <p class="lp-section-text">
@@ -99,7 +117,7 @@
             </p>
           </div>
           <div class="lp-features">
-            <article v-for="f in features" :key="f.title" class="lp-feature lp-lift">
+            <article v-for="(f, i) in features" :key="f.title" v-reveal="(i % 3) * 80" class="lp-feature lp-lift">
               <span class="lp-icon-tile"><app-icon :name="f.icon" :size="22" /></span>
               <h3 class="lp-card-title">{{ f.title }}</h3>
               <p class="lp-card-text">{{ f.text }}</p>
@@ -111,12 +129,12 @@
       <!-- How it works -->
       <section id="how" class="lp-section lp-band">
         <div class="lp-container">
-          <div class="lp-section-head">
+          <div v-reveal class="lp-section-head">
             <span class="lp-eyebrow">How it works</span>
             <h2 class="lp-section-title">From first call to resolved in three steps</h2>
           </div>
           <ol class="lp-how">
-            <li v-for="(step, i) in steps" :key="step.title" class="lp-how-step">
+            <li v-for="(step, i) in steps" :key="step.title" v-reveal="i * 80" class="lp-how-step">
               <span class="lp-how-num">{{ i + 1 }}</span>
               <h3 class="lp-card-title">{{ step.title }}</h3>
               <p class="lp-card-text">{{ step.text }}</p>
@@ -125,33 +143,20 @@
         </div>
       </section>
 
-      <!-- Multi-org -->
-      <section id="tenants" class="lp-section">
-        <div class="lp-container lp-split">
-          <div>
-            <span class="lp-eyebrow">Multi-org</span>
-            <h2 class="lp-section-title">One install. Every client, kept apart.</h2>
-            <p class="lp-section-text">
-              Each organization gets its own agents, funnels, SR codes, timezone and brand
-              colour. Super admins switch between orgs, and nobody else ever sees another
-              org's data.
-            </p>
-            <ul class="lp-check-list">
-              <li v-for="item in tenantPoints" :key="item">
-                <app-icon name="circle-check" :size="18" />{{ item }}
-              </li>
-            </ul>
+      <!-- Safe by design -->
+      <section id="safe" class="lp-section">
+        <div class="lp-container">
+          <div v-reveal class="lp-section-head">
+            <span class="lp-eyebrow">Safe by design</span>
+            <h2 class="lp-section-title">Every client's data stays where it belongs</h2>
           </div>
-          <div class="lp-orgs" aria-hidden="true">
-            <div v-for="org in orgs" :key="org.name" class="lp-org">
-              <span class="lp-org-swatch" :style="{ background: org.color }">
-                <app-icon name="building-2" :size="18" />
-              </span>
-              <div class="lp-org-body">
-                <div class="lp-org-name">{{ org.name }}</div>
-                <div class="lp-org-meta">{{ org.meta }}</div>
+          <div class="lp-safe">
+            <div v-for="(item, i) in safety" :key="item.title" v-reveal="(i % 2) * 80" class="lp-safe-item">
+              <span class="lp-icon-tile is-green"><app-icon :name="item.icon" :size="22" /></span>
+              <div>
+                <h3 class="lp-card-title">{{ item.title }}</h3>
+                <p class="lp-card-text">{{ item.text }}</p>
               </div>
-              <span class="lp-code">{{ org.code }}</span>
             </div>
           </div>
         </div>
@@ -160,7 +165,7 @@
       <!-- API -->
       <section id="api" class="lp-section lp-media-band">
         <div class="lp-container lp-split">
-          <div>
+          <div v-reveal>
             <span class="lp-eyebrow">API clients</span>
             <h2 class="lp-section-title">Plug in your website, bot or reports</h2>
             <p class="lp-section-text">
@@ -168,7 +173,7 @@
               key are logged under the client's name, and keys can be revoked any time.
             </p>
           </div>
-          <div class="lp-code-card" aria-label="Example API request">
+          <div v-reveal="100" class="lp-code-card" aria-label="Example API request">
             <div class="lp-code-label">Create an SR</div>
             <pre><code>POST /api/crm/tickets
 Authorization: Bearer srk_…
@@ -181,22 +186,57 @@ Authorization: Bearer srk_…
         </div>
       </section>
 
-      <!-- Final CTA -->
-      <section class="lp-container lp-final-wrap">
-        <div class="lp-final">
-          <h2>Ready to clear the queue?</h2>
-          <p>Sign in with your work email or username. Your organization is found for you.</p>
-          <router-link to="/login" class="lp-btn lp-btn-white lp-btn-lg">
-            <app-icon name="log-in" :size="20" />Sign in
-          </router-link>
+      <!-- FAQ -->
+      <section id="faq" class="lp-section lp-band">
+        <div class="lp-container lp-narrow">
+          <div v-reveal class="lp-section-head">
+            <span class="lp-eyebrow">FAQ</span>
+            <h2 class="lp-section-title">Questions, answered</h2>
+          </div>
+          <div v-reveal="100">
+            <details v-for="item in faqs" :key="item.q" class="lp-faq">
+              <summary>
+                {{ item.q }}
+                <app-icon name="chevron-down" :size="20" class="lp-faq-chevron" />
+              </summary>
+              <p>{{ item.a }}</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- Contact -->
+      <section id="contact" class="lp-container lp-final-wrap">
+        <div v-reveal class="lp-final">
+          <h2>Talk to us</h2>
+          <p class="lp-final-sub">
+            Want scraperDesk for your support team or your clients? Tell us about your setup and
+            we'll set it up with you.
+          </p>
+          <p class="lp-final-mail">
+            Write to us at <a :href="mailto">{{ email }}</a>
+          </p>
+          <a :href="mailto" class="lp-btn lp-btn-white lp-btn-lg">
+            <app-icon name="mail" :size="20" />Email {{ email }}
+          </a>
         </div>
       </section>
     </main>
 
     <footer class="lp-footer">
-      <div class="lp-container lp-footer-inner">
-        <img :src="logo" alt="scraperDesk" class="lp-footer-logo" />
-        <span class="lp-org-meta">© {{ year }} scraperDesk · Ticketing System Management</span>
+      <div class="lp-container">
+        <div class="lp-footer-inner">
+          <div>
+            <img :src="logo" alt="scraperDesk" class="lp-footer-logo" />
+            <div class="lp-footer-tagline">Service-request desk for support teams and their clients.</div>
+            <a :href="mailto" class="lp-footer-mail"><app-icon name="mail" :size="14" />{{ email }}</a>
+          </div>
+          <nav class="lp-footer-links" aria-label="Footer">
+            <a v-for="item in nav" :key="item.id" :href="`#${item.id}`">{{ item.label }}</a>
+            <router-link to="/login">Sign in</router-link>
+          </nav>
+        </div>
+        <div class="lp-footer-copy">© {{ year }} scraperDesk. All rights reserved.</div>
       </div>
     </footer>
   </div>
@@ -206,7 +246,9 @@ Authorization: Bearer srk_…
 import logo from "@/assets/brand/logo.png";
 import StageChip from "@/components/StageChip.vue";
 
-// Illustrative content only: the mock board and org cards aren't live data.
+const CONTACT_EMAIL = "info@on-track.in";
+
+// Illustrative content only: the mock board isn't live data.
 const BOARD = [
   {
     stage: { name: "New", color: "#2188fa" },
@@ -228,37 +270,82 @@ const BOARD = [
   },
 ];
 
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// v-reveal[="delay ms"]: fade/slide an element in the first time it scrolls into view.
+const reveal = {
+  inserted(el, binding) {
+    if (reducedMotion() || !("IntersectionObserver" in window)) return;
+    el.classList.add("lp-reveal");
+    if (binding.value) el.style.transitionDelay = `${binding.value}ms`;
+    el._revealObserver = new IntersectionObserver(
+      (entries, observer) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        el.classList.add("lp-reveal-in");
+        // Once it's in, drop the reveal styles so hover transitions aren't slowed or delayed.
+        el._revealTimer = setTimeout(() => {
+          el.classList.remove("lp-reveal", "lp-reveal-in");
+          el.style.transitionDelay = "";
+        }, 600 + (binding.value || 0));
+      },
+      { threshold: 0.12 }
+    );
+    el._revealObserver.observe(el);
+  },
+  unbind(el) {
+    if (el._revealObserver) el._revealObserver.disconnect();
+    clearTimeout(el._revealTimer);
+  },
+};
+
 export default {
   name: "LandingPage",
   components: { StageChip },
+  directives: { reveal },
   data() {
     return {
       logo,
+      email: CONTACT_EMAIL,
+      mailto: `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("scraperDesk for my team")}`,
+      menuOpen: false,
       year: new Date().getFullYear(),
       board: BOARD,
+      nav: [
+        { id: "features", label: "What it does" },
+        { id: "how", label: "How it works" },
+        { id: "safe", label: "Safe by design" },
+        { id: "api", label: "API" },
+        { id: "faq", label: "FAQ" },
+        { id: "contact", label: "Contact" },
+      ],
+      heroPoints: ["One open SR per mobile per funnel", "Every change in the activity log", "Each org's data kept apart"],
       features: [
         { icon: "funnel", title: "Funnels & dispositions", text: "Separate queues for each kind of request, each with its own ordered dispositions, colours and outcomes." },
         { icon: "alarm-clock", title: "SLAs & follow-ups", text: "Funnel SLAs set due times automatically. Dispositions can require a follow-up, and agents see what's due today." },
         { icon: "users", title: "Assignment that just works", text: "Unassigned SRs go to whoever acts on them first. Admins can reassign at any time." },
         { icon: "history", title: "Complete activity trail", text: "Every creation, disposition, comment, reassignment and follow-up is logged with who did it and when." },
         { icon: "chart-column", title: "Analytics & CSV export", text: "Volumes, resolution trends, disposition flow and agent workload, for any period or funnel." },
-        { icon: "key-round", title: "API clients", text: "Let your website, bot or reporting stack create and read SRs with scoped, revocable keys." },
+        { icon: "building-2", title: "Many client orgs, one install", text: "Each org gets its own agents, funnels, SR codes, timezone, brand colour and logo." },
       ],
       steps: [
         { title: "Capture the request", text: "Log an SR with the contact's mobile. Duplicates in the same funnel are caught before they're created." },
         { title: "Work it through", text: "Apply dispositions as the case moves. Add reasons, comments and follow-ups where your process requires them." },
         { title: "Resolve and learn", text: "Closing dispositions resolve the SR. Analytics show what's slowing your team down." },
       ],
-      tenantPoints: [
-        "Per-org SR code prefix and counter",
-        "Per-org timezone for \"today\", follow-ups and reports",
-        "Per-org brand colour and logo",
-        "Default dispositions per org",
+      safety: [
+        { icon: "shield-check", title: "Orgs never see each other", text: "Every agent, funnel and SR belongs to one org, and every query is scoped to it. Only super admins can switch between orgs." },
+        { icon: "copy", title: "No duplicate SRs", text: "There can be only one open SR per mobile number in a funnel. A second attempt returns the existing SR's code instead." },
+        { icon: "key-round", title: "API access is opt-in", text: "API keys reach only the routes their permissions allow. Keys are shown once, stored hashed and can be revoked any time." },
+        { icon: "lock", title: "Sessions checked on every request", text: "Passwords are hashed, and a deactivated agent is signed out on their next request." },
       ],
-      orgs: [
-        { name: "Demo Rentals", meta: "3 funnels · IST", code: "SR000128", color: "#1e38f4" },
-        { name: "Northwind Logistics", meta: "1 funnel · UTC+04:00", code: "NW000042", color: "#0e7c86" },
-        { name: "Your next client", meta: "Set up in under a minute", code: "XY000001", color: "#5d24eb" },
+      faqs: [
+        { q: "Can I run it for several clients from one install?", a: "Yes. Each organization has its own agents, funnels, SR codes, timezone, brand colour and logo. A super admin creates orgs and switches between them; agents and admins only ever see their own org." },
+        { q: "How do agents sign in?", a: "With their work email or username and a password. Logins are unique across all orgs, so the login page doesn't ask which org you belong to." },
+        { q: "Can we change the dispositions?", a: "Yes. Admins edit each funnel's dispositions: name, colour, order and outcome (open, resolved, unresolved or closed), and whether it needs a reason or a follow-up time. New funnels can copy another funnel's dispositions or start from the org's defaults." },
+        { q: "How are SLAs and follow-ups tracked?", a: "Each funnel can have an SLA in hours, which sets a due time on new SRs. Follow-ups have a time and a note, and agents get a list of what's due, all in the org's own timezone." },
+        { q: "Can other systems create SRs?", a: "Yes. Admins create API clients with only the permissions they need and get a secret key. Anything done with a key is logged under the client's name." },
+        { q: "Can we export reports?", a: "Yes. Analytics covers volumes, resolution trends, disposition flow and agent workload for any period or funnel, and reports export to CSV." },
       ],
     };
   },
@@ -282,6 +369,22 @@ export default {
     padding: 0 var(--sr-space-8);
   }
 }
+.lp-narrow {
+  max-width: 880px;
+}
+.lp-skip {
+  position: absolute;
+  top: var(--sr-space-2);
+  left: -9999px;
+  z-index: 100;
+  padding: var(--sr-space-2) var(--sr-space-3);
+  border-radius: var(--sr-radius-sm);
+  background: var(--sr-white);
+  color: var(--sr-mk-blue);
+}
+.lp-skip:focus {
+  left: var(--sr-space-2);
+}
 
 /* ---- Buttons ---- */
 .lp-btn {
@@ -300,14 +403,16 @@ export default {
   text-decoration: none;
   transform: translateY(-1px);
 }
-.lp-btn:focus-visible {
+.lp-btn:focus-visible,
+.lp-menu-btn:focus-visible {
   outline: 2px solid var(--sr-mk-blue);
   outline-offset: 2px;
 }
 .lp-btn-sm {
-  height: 44px;
-  padding: 0 var(--sr-space-5);
-  font-size: var(--sr-text-md);
+  height: 36px;
+  padding: 0 var(--sr-space-3);
+  gap: 6px;
+  font-size: var(--sr-text-sm);
 }
 .lp-btn-lg {
   height: 56px;
@@ -322,6 +427,9 @@ export default {
 .lp-btn-brand:hover {
   color: var(--sr-white);
 }
+.lp-btn-brand.lp-btn-sm {
+  box-shadow: 0 4px 12px rgba(30, 56, 244, 0.22);
+}
 .lp-btn-outline {
   background: var(--sr-white);
   border: 2px solid var(--sr-mk-blue);
@@ -334,6 +442,7 @@ export default {
 .lp-btn-white {
   background: var(--sr-white);
   color: var(--sr-mk-blue);
+  white-space: normal;
 }
 .lp-btn-white:hover {
   color: var(--sr-mk-violet);
@@ -352,37 +461,91 @@ export default {
 .lp-nav-inner {
   display: flex;
   align-items: center;
-  gap: var(--sr-space-8);
+  gap: var(--sr-space-3);
   height: 72px;
 }
 .lp-brand img {
   display: block;
-  height: 34px;
+  height: 28px;
   width: auto;
 }
 .lp-links {
   display: none;
-  gap: var(--sr-space-8);
+  gap: var(--sr-space-6);
   margin-left: auto;
 }
-.lp-links a {
+.lp-links a,
+.lp-signin {
+  color: var(--sr-mk-ink);
+  font-size: 15px;
+  font-weight: var(--sr-weight-semibold);
+  white-space: nowrap;
+}
+.lp-links a:hover,
+.lp-signin:hover {
+  color: var(--sr-mk-blue);
+  text-decoration: none;
+}
+.lp-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sr-space-1);
+  margin-left: auto;
+}
+.lp-signin {
+  display: none;
+  align-items: center;
+  gap: var(--sr-space-2);
+}
+.lp-menu-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--sr-radius-sm);
+  background: transparent;
+  color: var(--sr-mk-ink);
+}
+.lp-menu-btn:hover {
+  background: var(--sr-mk-tint);
+}
+.lp-mobile-menu {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sr-space-2) var(--sr-space-4) var(--sr-space-4);
+  border-top: 1px solid var(--sr-mk-line);
+}
+.lp-mobile-menu a {
+  padding: var(--sr-space-3) 0;
   color: var(--sr-mk-ink);
   font-size: var(--sr-text-md);
   font-weight: var(--sr-weight-semibold);
 }
-.lp-links a:hover {
-  color: var(--sr-mk-blue);
-  text-decoration: none;
+@media (min-width: 576px) {
+  .lp-nav-inner {
+    gap: var(--sr-space-6);
+  }
+  .lp-brand img {
+    height: 34px;
+  }
+  .lp-nav-actions {
+    gap: var(--sr-space-4);
+  }
+  .lp-signin {
+    display: inline-flex;
+  }
 }
-.lp-nav-inner > .lp-btn {
-  margin-left: auto;
-}
-@media (min-width: 900px) {
+@media (min-width: 1200px) {
   .lp-links {
     display: flex;
   }
-  .lp-nav-inner > .lp-btn {
-    margin-left: 0;
+  .lp-nav-actions {
+    margin-left: var(--sr-space-2);
+  }
+  .lp-menu-btn,
+  .lp-mobile-menu {
+    display: none !important;
   }
 }
 
@@ -495,8 +658,7 @@ export default {
   color: #3d4152;
   font-size: var(--sr-text-base);
 }
-.lp-points .app-icon,
-.lp-check-list .app-icon {
+.lp-points .app-icon {
   flex: none;
   color: var(--sr-success);
 }
@@ -721,11 +883,16 @@ export default {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: 44px;
   height: 44px;
   border-radius: 12px;
   background: linear-gradient(135deg, var(--sr-mk-sky-wash), var(--sr-mk-violet-wash));
   color: var(--sr-mk-blue);
+}
+.lp-icon-tile.is-green {
+  background: var(--sr-success-bg);
+  color: var(--sr-success);
 }
 
 /* How it works */
@@ -762,7 +929,26 @@ export default {
   margin-top: var(--sr-space-3);
 }
 
-/* Multi-org + API */
+/* Safe by design */
+.lp-safe {
+  display: grid;
+  gap: var(--sr-space-8) var(--sr-space-12);
+}
+@media (min-width: 768px) {
+  .lp-safe {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.lp-safe-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sr-space-4);
+}
+.lp-safe-item .lp-card-title {
+  margin-top: var(--sr-space-1);
+}
+
+/* API */
 .lp-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -773,67 +959,6 @@ export default {
   .lp-split {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-.lp-check-list {
-  margin: var(--sr-space-6) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.lp-check-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--sr-space-2);
-  margin-bottom: var(--sr-space-2);
-  color: var(--sr-mk-body);
-  font-size: 0.95rem;
-}
-.lp-orgs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sr-space-3);
-}
-.lp-org {
-  display: flex;
-  align-items: center;
-  gap: var(--sr-space-4);
-  padding: var(--sr-space-4) var(--sr-space-5);
-  border: 1px solid var(--sr-mk-line);
-  border-radius: 16px;
-  background: var(--sr-white);
-  box-shadow: var(--sr-mk-shadow-card);
-}
-.lp-org:nth-child(2) {
-  margin-left: var(--sr-space-6);
-}
-.lp-org:nth-child(3) {
-  margin-left: var(--sr-space-12);
-  border: 1px dashed var(--sr-border-strong);
-  box-shadow: none;
-}
-@media (max-width: 575.98px) {
-  .lp-org:nth-child(n) {
-    margin-left: 0;
-  }
-}
-.lp-org-swatch {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  color: var(--sr-white);
-}
-.lp-org-body {
-  flex: 1;
-  min-width: 0;
-}
-.lp-org-name {
-  font-weight: var(--sr-weight-bold);
-}
-.lp-org-meta {
-  color: var(--sr-mk-muted);
-  font-size: var(--sr-text-sm);
 }
 .lp-code-card {
   overflow: hidden;
@@ -863,13 +988,57 @@ export default {
   line-height: 1.7;
 }
 
-/* Final CTA */
+/* FAQ */
+.lp-faq {
+  margin-bottom: var(--sr-space-3);
+  border: 1px solid var(--sr-mk-line);
+  border-radius: 12px;
+  background: var(--sr-white);
+}
+.lp-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sr-space-4);
+  padding: var(--sr-space-5) var(--sr-space-6);
+  color: var(--sr-mk-ink);
+  font-size: var(--sr-text-md);
+  font-weight: var(--sr-weight-bold);
+  list-style: none;
+  cursor: pointer;
+}
+.lp-faq summary::-webkit-details-marker {
+  display: none;
+}
+.lp-faq summary:focus-visible {
+  outline: 2px solid var(--sr-mk-blue);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.lp-faq-chevron {
+  flex: none;
+  color: var(--sr-mk-muted);
+  transition: transform var(--sr-duration) var(--sr-ease);
+}
+.lp-faq[open] .lp-faq-chevron {
+  transform: rotate(180deg);
+}
+.lp-faq p {
+  margin: 0;
+  padding: 0 var(--sr-space-6) var(--sr-space-5);
+  color: var(--sr-mk-muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+/* Contact */
 .lp-final-wrap {
   padding-top: var(--sr-space-16);
   padding-bottom: var(--sr-space-16);
+  scroll-margin-top: 72px;
 }
 .lp-final {
-  padding: var(--sr-space-12) var(--sr-space-6);
+  padding: var(--sr-space-8) var(--sr-space-6);
   border-radius: 24px;
   background: linear-gradient(120deg, var(--sr-mk-sky) 0, var(--sr-mk-blue) 45%, var(--sr-mk-violet) 100%);
   background-size: 200% 200%;
@@ -880,19 +1049,34 @@ export default {
 }
 @media (min-width: 768px) {
   .lp-final {
-    padding: var(--sr-space-16);
+    padding: 56px;
   }
 }
 .lp-final h2 {
+  margin-bottom: var(--sr-space-4);
   color: var(--sr-white);
-  font-size: var(--sr-mk-text-section);
+  font-size: clamp(1.5rem, 4vw, 3rem);
   font-weight: var(--sr-weight-bold);
 }
-.lp-final p {
+.lp-final-sub,
+.lp-final-mail {
   max-width: 640px;
-  margin: var(--sr-space-3) auto var(--sr-space-8);
-  font-size: var(--sr-mk-text-lead);
+  margin-left: auto;
+  margin-right: auto;
   opacity: 0.95;
+}
+.lp-final-sub {
+  margin-bottom: var(--sr-space-2);
+  font-size: var(--sr-mk-text-lead);
+}
+.lp-final-mail {
+  margin-bottom: var(--sr-space-8);
+  font-size: var(--sr-text-md);
+}
+.lp-final-mail a {
+  color: var(--sr-white);
+  font-weight: var(--sr-weight-extrabold);
+  text-decoration: underline;
 }
 
 /* Footer */
@@ -905,11 +1089,55 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sr-space-3);
+  gap: var(--sr-space-6);
 }
 .lp-footer-logo {
-  height: 26px;
+  display: block;
+  height: 32px;
   width: auto;
+  margin-bottom: var(--sr-space-1);
+}
+.lp-footer-tagline,
+.lp-footer-copy {
+  color: var(--sr-mk-muted);
+  font-size: var(--sr-text-xs);
+}
+.lp-footer-mail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sr-space-1);
+  margin-top: var(--sr-space-2);
+  color: var(--sr-mk-blue);
+  font-size: var(--sr-text-base);
+  font-weight: var(--sr-weight-bold);
+}
+.lp-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sr-space-1) var(--sr-space-5);
+}
+.lp-footer-links a {
+  color: var(--sr-mk-muted);
+  font-size: var(--sr-text-sm);
+  font-weight: var(--sr-weight-semibold);
+}
+.lp-footer-links a:hover {
+  color: var(--sr-mk-blue);
+  text-decoration: none;
+}
+.lp-footer-copy {
+  margin-top: var(--sr-space-4);
+}
+
+/* Scroll reveal (v-reveal) */
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+.lp-reveal.lp-reveal-in {
+  opacity: 1;
+  transform: none;
 }
 
 @keyframes lp-rise {
