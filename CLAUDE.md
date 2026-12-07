@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+**scraperDesk Ticketing System Management**: a standalone, multi-tenant service-request (SR) desk extracted from outreach's Ticket 2.0 ("Service" section): one install serves many client organizations. Two independent npm projects, no root package.json, no git repo, no test suite:
+
+- `api/` — Node ≥18 + Express, plain CommonJS, port 3002. Mimics glacier's `/api/crm` routes and JSON shapes (service tickets only).
+- `web/` — Vue 2.7 + BootstrapVue + Vuex 3 + vue-router 3 (Vue CLI 5), port 8080. Same stack as outreach.
+
+`README.md` has the full API route table, domain model and seeded logins (super admin SUPER001/super123; orgs `demo` and `northwind`, each with ADMIN001/admin123 and AGENT001/agent123). Read it before changing routes or the model.
+
+## Commands
+
+```
+cd api && npm run dev      # node --watch src/server.js → http://localhost:3002/api
+cd api && npm run reset    # delete data/db.json and reseed
+cd api && npm run superadmin -- <employeeId> <password> [name]   # create a super admin, or reset its password
+cd web && npm run serve    # http://localhost:8080
+cd web && npm run build
+cd web && npm run lint     # eslint (plugin:vue/essential + eslint:recommended); the API has no linter
+```
+
+Env vars (`api/.env.example`, `web/.env.example`) are **not** loaded from `.env` by anything. Set them in the shell. `JWT_SECRET` is required when `NODE_ENV=production`.
+
+## Compatibility constraint
+
+The paths and response shapes deliberately match glacier (backend) and outreach's `src/services/crmTickets.js` (frontend), including odd-looking names such as `/profile/agent/v2/login`, `/outreach/user/loggedin/info`, `/outreach/agents` and the login response `{ userData: { ...agent, token } }`. Don't rename routes or reshape responses (additive fields like `org` are fine). The goal is that either side can be swapped for the outreach/glacier one. The terminology also maps across both: **funnel = `pipeline`** (`kind: "service"`), **disposition = `stage`**, **SR = `ticket`**.
+
+## Multi-tenancy (read this before touching any route)
+
+- Every agent, pipeline, stage and ticket has an `orgId`. Activities are scoped through their ticket. Org settings are `codePrefix`, `utcOffsetMinutes`, `brandColor`, `logoUrl`, `defaultDispositions` and a per-org `ticketSeq`.
+- `auth.requireAuth` sets `req.agent` and `req.org`. For `AGENT` and `ADMIN`, `req.org` is the agent's own org. For `SUPER_ADMIN` (orgId null), it's the org named in the `X-Org-Id` header, or null. Org-scoped routers add `requireOrg`. `requireAdmin` also lets `SUPER_ADMIN` through.
+- **Every query must be org-scoped.** Use the helpers in `model.js` (`orgTickets`, `orgAgents`, `orgPipelines`, `findTicket(orgId, code)`, `findPipeline(orgId, …)`, `findStage(orgId, id)`, `findOrgAgent`). Don't use bare `db().tickets.find(...)` from a route. `findAgent` is global on purpose, so activity logs can name a super admin.
+- SR codes are `org.codePrefix` plus a per-org counter (`nextTicketCode`). They're unique only within an org, which is why `findTicket` takes an orgId.
+- "Today" and day boundaries come from `endOfToday(org)` and `startOfDay(org, ymd)`, a fixed UTC offset with no DST. Don't hard-code IST.
+- API clients (`db().apiClients`, `routes/apiClients.js`) authenticate with an `srk_` key (Bearer or `X-Api-Key`). `requireAuth` gives them a stand-in `req.agent` (`id: null`, role `API_CLIENT`) plus `req.apiClient`. Access is **deny-by-default** through `API_CLIENT_ROUTES` in `auth.js`: any new route an API client should reach must be added there with its scope. Log activities with `...actor(req)` rather than `agentId: req.agent.id`, and never treat `req.agent.id` as a real agent when `req.apiClient` is set (for example `"me"` or auto-assign).
+- Employee IDs are unique across all orgs (enforced when creating agents and orgs), because the login page doesn't ask for an org. The login API still accepts an optional `org` (slug) for compatibility.
+- `db.js` `migrate()` converts pre-tenant data into a `default` org on load. If you add a required field, add its backfill there.
+
+## API architecture (`api/src`)
+
+- `routes/orgs.js` holds the org routes: the public branding endpoint for the login page, `/orgs/current` for org admins, and org CRUD for super admins. Org creation also creates the first admin and a "General" funnel.
+- `db.js` is the whole persistence layer. The dataset is one in-memory object (`db()`) loaded from `data/db.json` (or `DB_FILE`). Routes mutate it **directly** and then must call `save()`, which writes atomically through a tmp file and rename. Forgetting `save()` means the change is lost on restart. IDs come from `nextId(table)` (counters in `data.seq`). This is single-process only. A move to MariaDB is meant to replace only `db.js` and the `db()` reads.
+- If `db.json` is missing, `db.js` calls `seed.js` lazily. That avoids a circular require (`seed → auth → db`). `data/` is gitignored.
+- `model.js` holds the shared lookups (`findTicket`, `findPipeline` by id or slug, `stagesOf`, `entryStage`), the serializers that expand foreign keys into `{id,name}` refs (`serializeTicket`, `serializePipeline` with open counts) and `logActivity`. Responses should always go through these serializers. Agents go through `auth.publicAgent` so the password hash is never sent.
+- `auth.js` handles scrypt password hashes, JWT, `requireAuth` (re-checks that the agent is still active on every request and sets `req.agent`) and `requireAdmin`.
+- `routes/{orgs,agents,pipelines,tickets}.js` are each mounted at `/api`. Errors are always `{ message }` with a human-readable string, which the web app shows as a toast.
+
+Domain rules enforced in `routes/tickets.js`:
+
+- A stage's `outcome` (`open | won | lost | closed`) is copied onto the ticket. Any outcome other than `open` closes the SR, and moving back to an open stage reopens it. Stages can require a reason and/or a follow-up time.
+- There can be only one open SR per normalized mobile per funnel. A second returns 409 with the existing code. Mobile numbers are normalized by stripping non-digits and a leading `91`.
+- Applying a disposition to an unassigned SR assigns it to the acting agent, unless that agent is a super admin.
+- Every change appends an activity (`created`, `stage_changed`, `reopened`, `assigned`, `comment`, `follow_up_set`, `follow_up_done`, `updated`).
+- "Today" and day boundaries use the org's UTC offset, and the web side uses the same offset.
+- Dispositions belong to one funnel (`stage.pipelineId`); funnels never share them. New funnels get `copyFrom`'s dispositions, or `BLANK_DISPOSITIONS` with `blank: true`, else `orgDispositions(org)`: the org's `defaultDispositions`, else `DEFAULT_DISPOSITIONS`. The seed gives each demo funnel its own set (`FUNNEL_DISPOSITIONS` in `seed.js`). A stage can't be deleted while SRs sit in it, or if that would leave the funnel with no open stage.
+
+## Web architecture (`web/src`)
+
+- `services/axios.js` exports the shared `HTTP` instance. Its base URL is `VUE_APP_API_URL`, otherwise `http://localhost:3002/api` on localhost, otherwise same-origin `/api`. A response interceptor toasts every error's `message` unless the request config passes `{ suppressErrorToast: true }`, which is the outreach convention.
+- `main.js` adds a second interceptor: any 401 logs the user out and redirects to `/login?redirect=…`. The app mounts only after `store.dispatch("initializeSession")` has restored the token from localStorage (`srAgentToken`).
+- `store.js` holds the session: the token, the logged-in agent, `org`, `isAdmin` and `isSuperAdmin`. `UPDATE_ORG` applies the org's brand colour (`--sr-accent` and `--sr-accent-soft`), the page title and the timezone (`setUtcOffset` in `srTickets.js`). A super admin's chosen org is kept in localStorage (`srActiveOrg`) and sent as the `X-Org-Id` header. Switching org does a full page reload (`window.location.assign("/")`) so no module-level cache (`srState`, `followUpState`) leaks between orgs. Page data is fetched per view, not kept in Vuex.
+- `services/srTickets.js` contains all API calls (`srApi`) plus display helpers: `formatTime`, `formatRelativeTime` and `todayInOrg`, all in the org's timezone, and `ticketCodeFrom` for the org's code prefix. It is a trimmed copy of outreach's `crmTickets.js`. Add new API calls there, not inline in components.
+- `router.js` uses history mode. `/tickets` is a single list page, and the sidebar entries ("My SRs", "Follow-ups due", per-funnel) are just query-string presets on it. `meta.admin` routes (Settings, Organization) are guarded with `isAdmin`, and `meta.superAdmin` (`/orgs`) with `isSuperAdmin`. A super admin with no org picked is sent to `/orgs`, the only route with `meta.noOrg`.
+- **Design system:** `assets/theme.css` holds every token (`--sr-*` colours, type scale, 4px spacing, radii, shadows, motion, control heights: 36px with a mouse, 44px on touch and below 768px) and restyles Bootstrap's classes with them. `assets/app.css` has the app's utility classes. Don't hard-code colours or sizes in components; use the variables. `--sr-primary*` is the org's brand colour, set at runtime by `applyOrg` through `services/color.js` (darkened if needed to keep AA contrast).
+- **Icons:** Lucide via `<app-icon name="kebab-name">` (`components/ui/AppIcon.vue`). Only the icons imported in `src/icons.js` exist; add new ones there. Icon-only buttons use `IconButton`, which requires a `label` (its aria-label).
+- **Shared UI** lives in `components/ui/`: `PageHeader`, `EmptyState`, `IconButton`, `AppIcon`, plus `confirm.js` (`confirmDialog`) for every destructive action.
+- The product is branded **scraperDesk** (full name "scraperDesk Ticketing System Management", used in the tab title and login tagline; npm packages `scraperdesk-api` / `scraperdesk-web`). The login page has no Organization field: just employee ID and password.
+
+## Gotchas
+
+- `web/package.json` pins `webpack` to 5.89.0 through `overrides`, matching outreach. Newer webpack 5 releases warn on every `<style scoped>` block with Vue 2's vue-loader 15, so don't remove the pin.
+- Contact mobiles are validated as Indian 10-digit numbers for every org, in both the API (`normalizeMobile`) and `CreateTicketModal`.
+- Deliberately not ported from outreach: booking/customer/vehicle links, AI drafts, SR claims/incentives, Pusher and calls.
+- `views/AnalyticsPage.vue` (`/analytics`, every role) renders `GET /crm/analytics/report` in one call; period, custom dates and funnel live in the URL. Charts are hand-rolled SVG in `components/analytics/` (no chart library) coloured with `--sr-chart-*`; CSV export goes through `services/csv.js`.
+- The SR list (`views/TicketsPage.vue`) has List and Board views (`components/tickets/`). The board is read-only: one column per disposition, each loaded with `GET /crm/tickets?stage=…&outcome=all`. With no funnel picked, dispositions with the same name across funnels share a column. List/board choice is a per-viewer localStorage preference; filters and `page` live in the URL.

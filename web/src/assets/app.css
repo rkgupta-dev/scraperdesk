@@ -1,0 +1,141 @@
+/* App-level utility classes, built on the tokens in theme.css. */
+
+.sr-code {
+  font-family: var(--sr-font-mono);
+  font-size: var(--sr-text-sm);
+  font-weight: var(--sr-weight-semibold);
+  color: var(--sr-primary);
+  white-space: nowrap;
+}
+a.sr-code:hover {
+  color: var(--sr-primary-hover);
+  text-decoration: none;
+}
+
+.sr-meta {
+  color: var(--sr-text-muted);
+  font-size: var(--sr-text-sm);
+}
+
+.sr-overline {
+  color: var(--sr-text-muted);
+  font-size: var(--sr-text-xs);
+  font-weight: var(--sr-weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Section title inside a card */
+.sr-card-title {
+  margin: 0;
+  font-size: var(--sr-text-base);
+  font-weight: var(--sr-weight-semibold);
+  color: var(--sr-text);
+}
+
+.sr-card {
+  background: var(--sr-surface);
+  border: 1px solid var(--sr-border);
+  border-radius: var(--sr-radius-lg);
+  box-shadow: var(--sr-shadow-xs);
+}
+/* Tables inside a card follow its rounded corners (header background included). */
+.sr-card > .table-responsive,
+.sr-card > .b-table-sticky-header {
+  border-radius: calc(var(--sr-radius-lg) - 1px);
+}
+.sr-card > .table thead tr:first-child th:first-child,
+.sr-card > .table-responsive > .table thead tr:first-child th:first-child {
+  border-top-left-radius: calc(var(--sr-radius-lg) - 1px);
+}
+.sr-card > .table thead tr:first-child th:last-child,
+.sr-card > .table-responsive > .table thead tr:first-child th:last-child {
+  border-top-right-radius: calc(var(--sr-radius-lg) - 1px);
+}
+.sr-card > .table-responsive > .table,
+.sr-card > .table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+/* Separate borders would double the line under the header. */
+.sr-card .table thead + tbody > tr:first-child > td {
+  border-top: 0;
+}
+
+.sr-card-body {
+  padding: var(--sr-space-5);
+}
+@media (max-width: 575.98px) {
+  .sr-card-body {
+    padding: var(--sr-space-4);
+  }
+}
+.sr-card-header {
+  display: flex;
+  align-items: center;
+  gap: var(--sr-space-3);
+  padding: var(--sr-space-4) var(--sr-space-5);
+  border-bottom: 1px solid var(--sr-border);
+}
+
+.sr-clickable-rows tbody tr {
+  cursor: pointer;
+}
+
+.sr-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-overdue {
+  color: var(--sr-danger);
+  font-weight: var(--sr-weight-medium);
+}
+
+.font-weight-500 {
+  font-weight: var(--sr-weight-medium);
+}
+
+/* Keyboard users can jump straight past the navigation. */
+.sr-skip-link {
+  position: absolute;
+  left: var(--sr-space-2);
+  top: -100px;
+  z-index: 2000;
+  padding: var(--sr-space-2) var(--sr-space-4);
+  color: var(--sr-on-primary);
+  background: var(--sr-primary);
+  border-radius: var(--sr-radius-sm);
+  font-weight: var(--sr-weight-medium);
+}
+.sr-skip-link:focus {
+  top: var(--sr-space-2);
+  color: var(--sr-on-primary);
+  text-decoration: none;
+}
+
+.sr-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sr-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--sr-space-1);
+  font-family: var(--sr-font);
+  font-size: var(--sr-text-xs);
+  color: var(--sr-text-muted);
+  background: var(--sr-gray-50);
+  border: 1px solid var(--sr-border);
+  border-radius: 4px;
+}
