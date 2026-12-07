@@ -16,7 +16,7 @@ cd api && npm install && npm run dev     # http://localhost:3002/api
 cd web && npm install && npm run serve   # http://localhost:8080
 ```
 
-On first start the API seeds `api/data/db.json` with a super admin and two
+On first start the API seeds `api/data/db.json` (or the MySQL database) with a super admin and two
 client orgs. Sign in with the org's login code in the Organization field (a
 super admin can leave it blank):
 
@@ -140,7 +140,8 @@ Errors are `{ message }`. The paths match what outreach's `src/services/crmTicke
 ## Config
 
 - `api/.env.example`: `PORT`, `JWT_SECRET` (required when `NODE_ENV=production`),
-  `JWT_EXPIRES_IN`, `CORS_ORIGINS`, `DB_FILE`. Set them as environment variables;
+  `JWT_EXPIRES_IN`, `CORS_ORIGINS`, `DB_FILE`, and for MySQL `SQL_HOST`, `SQL_PORT`,
+  `SQL_USER`, `SQL_PASSWORD`, `SQL_DATABASE`. Set them as environment variables;
   nothing loads the `.env` file automatically.
 - `web/.env.example`: `VUE_APP_API_URL`. When unset, the app uses
   `http://localhost:3002/api` on localhost and same-origin `/api` everywhere else.
@@ -148,9 +149,18 @@ Errors are `{ message }`. The paths match what outreach's `src/services/crmTicke
 ## Notes
 
 - Contact mobiles are still validated as Indian 10-digit numbers for every org.
-- Storage is a single JSON file, written atomically after each change. That's fine for one process and a
-  few thousand SRs. To move to MariaDB, replace `api/src/db.js` and the
-  `db()` reads; the routes and response shapes stay the same.
+- Storage: a JSON file by default (`DB_FILE`, written atomically after each change), or
+  MySQL 5.7+/MariaDB when `SQL_HOST` is set. With MySQL there's one table per collection
+  (`orgs`, `agents`, `pipelines`, `stages`, `tickets`, `activities`, `api_clients`, plus
+  `id_sequences`) with real snake_case columns, so other systems can query and join them;
+  a value that doesn't fit its column is kept in the row's `extra` JSON column. The API
+  creates the tables on start. An empty database is filled from `DB_FILE` if that file
+  exists (moving from the JSON file; the file is left as it was), else from the seed.
+  The data is held in memory either way (one process only): every change writes the
+  rows that changed in one transaction, in the background; a failed write is retried
+  until it works (`/api/health` then shows `ok: false` and `writeFailures`), and the
+  API finishes its last write before it stops (SIGTERM/SIGINT). Other systems should
+  only read these tables: the API doesn't see rows written behind its back until it restarts.
 - `web/package.json` pins `webpack` to 5.89.0 through `overrides`, the version
   outreach uses. Newer webpack 5 releases warn on every `<style scoped>` block
   when used with Vue 2's vue-loader 15.

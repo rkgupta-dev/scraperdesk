@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 cd api && npm run dev      # node --watch src/server.js → http://localhost:3002/api
-cd api && npm run reset    # delete data/db.json and reseed
+cd api && npm run reset    # delete data/db.json (or empty the MySQL tables) and reseed
 cd api && npm run superadmin -- <employeeId> <password> [name]   # create a super admin, or reset its password
 cd web && npm run serve    # http://localhost:8080
 cd web && npm run build
@@ -42,8 +42,9 @@ The paths and response shapes deliberately match glacier (backend) and outreach'
 ## API architecture (`api/src`)
 
 - `routes/orgs.js` holds the org routes: the public branding endpoint for the login page, `/orgs/current` for org admins, and org CRUD for super admins. Org creation also creates the first admin and a "General" funnel.
-- `db.js` is the whole persistence layer. The dataset is one in-memory object (`db()`) loaded from `data/db.json` (or `DB_FILE`). Routes mutate it **directly** and then must call `save()`, which writes atomically through a tmp file and rename. Forgetting `save()` means the change is lost on restart. IDs come from `nextId(table)` (counters in `data.seq`). This is single-process only. A move to MariaDB is meant to replace only `db.js` and the `db()` reads.
-- If `db.json` is missing, `db.js` calls `seed.js` lazily. That avoids a circular require (`seed → auth → db`). `data/` is gitignored.
+- `db.js` is the whole persistence layer. The dataset is one in-memory object (`db()`), loaded by `await init()` (server.js and the scripts call it before anything else) from `data/db.json` (or `DB_FILE`), or from MySQL when `SQL_HOST` is set (`store/mysql.js`). Routes mutate it **directly** and then must call `save()`: with the file it writes atomically through a tmp file and rename; with MySQL it writes the rows that changed since the last write (one transaction, one write at a time, retried until it works) and returns a promise scripts `await`. Forgetting `save()` means the change is lost on restart. A script must `await close()` (finishes the writes, closes the pool) before it exits. IDs come from `nextId(table)` (counters in `data.seq`, table `id_sequences`). This is single-process only.
+- MySQL tables (`store/mysql.js` `TABLES`): a new field on a model needs a column there (`[field, type]`); until then it's kept in the row's `extra` JSON column, so nothing is lost. A new collection needs a `TABLES` entry, or it isn't saved at all.
+- If `db.json` is missing (or the MySQL database is empty and there's no `DB_FILE` to import), `db.js` calls `seed.js` lazily. That avoids a circular require (`seed → auth → db`). `data/` is gitignored.
 - `model.js` holds the shared lookups (`findTicket`, `findPipeline` by id or slug, `stagesOf`, `entryStage`), the serializers that expand foreign keys into `{id,name}` refs (`serializeTicket`, `serializePipeline` with open counts) and `logActivity`. Responses should always go through these serializers. Agents go through `auth.publicAgent` so the password hash is never sent.
 - `auth.js` handles scrypt password hashes, JWT, `requireAuth` (re-checks that the agent is still active on every request and sets `req.agent`) and `requireAdmin`.
 - `routes/{orgs,agents,pipelines,tickets}.js` are each mounted at `/api`. Errors are always `{ message }` with a human-readable string, which the web app shows as a toast.
