@@ -76,16 +76,20 @@ export default {
   flex-wrap: wrap;
   gap: var(--sr-space-2) var(--sr-space-3);
   margin: 0;
-  font-size: var(--sr-text-xl);
-  font-weight: var(--sr-weight-semibold);
-  line-height: 32px;
-  letter-spacing: -0.02em;
+  /* scraperAI's page title: Montserrat 400, headline navy */
+  font-family: var(--sr-font-display);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 40px;
+  letter-spacing: -0.01em;
+  color: var(--sr-heading);
   overflow-wrap: anywhere;
 }
 .page-subtitle {
   margin: var(--sr-space-1) 0 0;
-  font-size: var(--sr-text-base);
-  color: var(--sr-text-muted);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--sr-text-secondary);
 }
 .page-actions {
   display: flex;
@@ -106,8 +110,8 @@ export default {
   color: var(--sr-text-muted);
 }
 .page-title {
-    font-size: var(--sr-text-lg);
-    line-height: 28px;
+    font-size: 24px;
+    line-height: 32px;
   }
   .page-actions {
     width: 100%;

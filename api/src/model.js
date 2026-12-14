@@ -26,7 +26,7 @@ const DEFAULT_DISPOSITIONS = [
 ];
 
 // Settings a new org gets when none are given.
-const ORG_DEFAULTS = { codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4e44d8", logoUrl: null };
+const ORG_DEFAULTS = { codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6", logoUrl: null };
 
 function slugify(name) {
   return String(name || "")

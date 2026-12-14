@@ -73,7 +73,7 @@
               <template #cell(resolution)="{ value }">{{ duration(value.medianMs) }}</template>
               <template #cell(firstResponse)="{ value }">{{ duration(value.medianMs) }}</template>
               <template #cell(open)="{ item }">
-                <router-link :to="{ path: '/tickets', query: { pipeline: item.slug } }">{{ item.open }}</router-link>
+                <router-link :to="{ path: '/dashboard/tickets', query: { pipeline: item.slug } }">{{ item.open }}</router-link>
               </template>
             </b-table>
           </section>
@@ -113,7 +113,7 @@
           primary-key="agentId"
         >
           <template #cell(name)="{ item }">
-            <router-link :to="{ path: '/tickets', query: { assignee: String(item.agentId) } }" :class="{ 'text-muted': item.status !== 1 }">{{ item.name }}</router-link>
+            <router-link :to="{ path: '/dashboard/tickets', query: { assignee: String(item.agentId) } }" :class="{ 'text-muted': item.status !== 1 }">{{ item.name }}</router-link>
             <b-badge v-if="item.status !== 1" variant="light" class="ml-1">Inactive</b-badge>
           </template>
           <template #cell(resolutionRate)="{ value }">{{ percent(value) }}</template>

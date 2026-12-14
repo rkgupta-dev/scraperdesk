@@ -1,7 +1,7 @@
 <template>
   <!-- The full-page SR (/t/:code); the list opens the same view in a dialog. -->
   <div>
-    <router-link to="/tickets" class="back-link">
+    <router-link to="/dashboard/tickets" class="back-link">
       <app-icon name="arrow-left" :size="16"></app-icon>Service requests
     </router-link>
     <ticket-detail :code="code" @open-ticket="openTicket"></ticket-detail>

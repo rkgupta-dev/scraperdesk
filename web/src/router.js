@@ -1,26 +1,21 @@
 import Vue from "vue";
 import VueRouter from "vue-router";
 import store from "@/store";
+import { setInApp } from "@/services/theme";
 
 Vue.use(VueRouter);
 
 const MainLayout = () => import("@/views/MainLayout.vue");
-const LandingPage = () => import("@/views/LandingPage.vue");
-// "/" is the public landing page when signed out and the app when signed in.
-const Home = {
-  name: "Home",
-  render(h) {
-    return h(store.getters.token ? MainLayout : LandingPage);
-  },
-};
 
+// "/" is the public landing page; the app lives under /dashboard.
 const router = new VueRouter({
   mode: "history",
   routes: [
+    { path: "/", name: "Landing", component: () => import("@/views/LandingPage.vue") },
     { path: "/login", name: "Login", component: () => import("@/views/LoginView.vue") },
     {
-      path: "/",
-      component: Home,
+      path: "/dashboard",
+      component: MainLayout,
       meta: { requiresAuth: true },
       children: [
         { path: "", name: "Overview", component: () => import("@/views/OverviewPage.vue") },
@@ -37,23 +32,36 @@ const router = new VueRouter({
         { path: "orgs", name: "Orgs", component: () => import("@/views/OrgsPage.vue"), meta: { superAdmin: true, noOrg: true } },
       ],
     },
+    // The app's pages before they moved under /dashboard (bookmarks, old links)
+    ...["analytics", "tickets", "agents", "settings", "api-clients", "organization", "orgs"].map((page) => ({
+      path: `/${page}`,
+      redirect: (to) => ({ path: `/dashboard/${page}`, query: to.query }),
+    })),
+    { path: "/t/:code", redirect: (to) => `/dashboard/t/${to.params.code}` },
     { path: "*", redirect: "/" },
   ],
 });
 
 router.beforeEach((to, from, next) => {
   const authed = !!store.getters.token;
-  // Signed out, "/" shows the landing page (see Home); every other app route needs a login.
-  if (to.matched.some((r) => r.meta.requiresAuth) && !authed && to.path !== "/") {
+  // Every app route needs a login; the landing page and sign-in don't.
+  if (to.matched.some((r) => r.meta.requiresAuth) && !authed) {
     return next({ path: "/login", query: { redirect: to.fullPath } });
   }
-  if (to.path === "/login" && authed) return next("/");
-  if (to.matched.some((r) => r.meta.admin) && !store.getters.isAdmin) return next("/");
-  if (to.matched.some((r) => r.meta.superAdmin) && !store.getters.isSuperAdmin) return next("/");
+  if (to.path === "/login" && authed) return next("/dashboard");
+  if (to.matched.some((r) => r.meta.admin) && !store.getters.isAdmin) return next("/dashboard");
+  if (to.matched.some((r) => r.meta.superAdmin) && !store.getters.isSuperAdmin) return next("/dashboard");
   // A super admin works inside one org at a time; until one is picked, only the org list.
-  if (authed && store.getters.isSuperAdmin && !store.getters.org && to.path !== "/login" && !to.matched.some((r) => r.meta.noOrg)) {
-    return next("/orgs");
+  if (authed && store.getters.isSuperAdmin && !store.getters.org && to.matched.some((r) => r.meta.requiresAuth) && !to.matched.some((r) => r.meta.noOrg)) {
+    return next("/dashboard/orgs");
   }
+  next();
+});
+
+// Dark mode is for the app (/dashboard); the landing page and sign-in stay light.
+// Set before the page renders, so it does not flash.
+router.beforeResolve((to, from, next) => {
+  setInApp(!!store.getters.token && to.path.startsWith("/dashboard"));
   next();
 });
 

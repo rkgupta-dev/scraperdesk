@@ -65,7 +65,7 @@ function applyOrgInput(org, body, { superAdmin = false } = {}) {
     next.utcOffsetMinutes = m;
   }
   if (body.brandColor !== undefined) {
-    if (!/^#[0-9a-f]{6}$/i.test(body.brandColor)) return "Brand colour must be a hex like #4e44d8.";
+    if (!/^#[0-9a-f]{6}$/i.test(body.brandColor)) return "Brand colour must be a hex like #4176e6.";
     next.brandColor = body.brandColor;
   }
   if (body.logoUrl !== undefined) {

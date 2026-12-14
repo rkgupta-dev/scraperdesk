@@ -92,7 +92,7 @@ function migrateToOrgs(d) {
       slug: "default",
       codePrefix: "SR",
       utcOffsetMinutes: 330,
-      brandColor: "#4e44d8",
+      brandColor: "#4176e6",
       logoUrl: null,
       defaultDispositions: null,
       ticketSeq: lastCode,

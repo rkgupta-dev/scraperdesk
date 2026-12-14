@@ -5,13 +5,15 @@ import Vue from "vue";
 import Vuex from "vuex";
 import { HTTP } from "@/services/axios";
 import { setUtcOffset } from "@/services/srTickets";
-import { brandPalette } from "@/services/color";
+import { BRAND_VARS, brandPalette } from "@/services/color";
 
 Vue.use(Vuex);
 
 const TOKEN_KEY = "srAgentToken";
 const ACTIVE_ORG_KEY = "srActiveOrg";
-const DEFAULT_ACCENT = "#4e44d8";
+// An org on one of these hasn't picked a colour (the current default and the
+// old violet one), so it gets scraperAI's own palette from theme.css.
+const DEFAULT_ACCENTS = ["#4176e6", "#4e44d8"];
 
 // localStorage can throw (private mode, blocked storage); the session still works.
 const storage = {
@@ -35,13 +37,15 @@ const storage = {
 // Brand colour, page title and timezone follow the org.
 function applyOrg(org) {
   const accent =
-    org && /^#[0-9a-f]{6}$/i.test(org.brandColor)
+    org && /^#[0-9a-f]{6}$/i.test(org.brandColor) && !DEFAULT_ACCENTS.includes(org.brandColor.toLowerCase())
       ? org.brandColor
-      : DEFAULT_ACCENT;
+      : null;
   const root = document.documentElement.style;
-  Object.entries(brandPalette(accent)).forEach(([name, value]) =>
-    root.setProperty(name, value),
-  );
+  BRAND_VARS.forEach((name) => root.removeProperty(name));
+  if (accent)
+    Object.entries(brandPalette(accent)).forEach(([name, value]) =>
+      root.setProperty(name, value),
+    );
   document.title = org ? `${org.name} · scraperDesk` : "scraperDesk · Ticketing System Management";
   setUtcOffset(org ? org.utcOffsetMinutes : 330);
 }

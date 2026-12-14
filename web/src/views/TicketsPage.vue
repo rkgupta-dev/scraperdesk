@@ -357,7 +357,7 @@ export default {
         return { icon: "search-x", title: "No SRs match these filters", description: "Try a different combination, or clear the filters.", action: { label: "Clear filters", run: () => this.clearFilters() } };
       }
       if (f.followUp) return { icon: "alarm-clock", title: "You're all caught up", description: "No follow-ups are due right now." };
-      if (f.assignee === "me") return { icon: "inbox", title: "Nothing assigned to you", description: "Open SRs assigned to you will show up here.", action: { label: "See unassigned SRs", run: () => navigate(this.$router, { path: "/tickets", query: { assignee: "unassigned" } }) } };
+      if (f.assignee === "me") return { icon: "inbox", title: "Nothing assigned to you", description: "Open SRs assigned to you will show up here.", action: { label: "See unassigned SRs", run: () => navigate(this.$router, { path: "/dashboard/tickets", query: { assignee: "unassigned" } }) } };
       if (f.assignee === "unassigned") return { icon: "user-check", title: "Every open SR has an owner", description: "New SRs without an assignee will show up here." };
       return { icon: "inbox", title: "No open SRs", description: "New service requests will show up here.", action: { label: "Show closed SRs", run: () => this.setFilter("outcome", "all") } };
     },
@@ -400,8 +400,13 @@ export default {
       delete query.sr;
       if (key !== "page") delete query.page; // new filters start from page 1
       Object.keys(query).forEach((k) => (query[k] === null || query[k] === "" || query[k] === undefined) && delete query[k]);
-      navigate(this.$router, { path: "/tickets", query });
-      if (key === "page") window.scrollTo({ top: 0, behavior: "smooth" });
+      navigate(this.$router, { path: "/dashboard/tickets", query });
+      if (key === "page") {
+        // On desktop the page scrolls inside the layout's card (#main), not the window
+        const main = document.getElementById("main");
+        const scroller = main && main.scrollHeight > main.clientHeight ? main : window;
+        scroller.scrollTo({ top: 0, behavior: "smooth" });
+      }
     },
     // The board loads itself; the list and the tiles load here.
     refresh() {
@@ -444,14 +449,14 @@ export default {
       }
     },
     openTicket(code) {
-      navigate(this.$router, { path: "/tickets", query: { ...this.$route.query, sr: code } });
+      navigate(this.$router, { path: "/dashboard/tickets", query: { ...this.$route.query, sr: code } });
     },
     // Closing (X, Esc, backdrop) drops ?sr; Back already did if that's how it closed.
     closeTicket() {
       if (!this.openCode) return;
       const query = { ...this.$route.query };
       delete query.sr;
-      navigate(this.$router, { path: "/tickets", query });
+      navigate(this.$router, { path: "/dashboard/tickets", query });
     },
     selectTile(tile) {
       if (tile.key === "all") this.setFilter("stage", null, { outcome: null });
@@ -478,7 +483,7 @@ export default {
       const query = {};
       if (this.f.pipeline) query.pipeline = this.f.pipeline;
       if (this.$route.query.sort) query.sort = this.$route.query.sort;
-      navigate(this.$router, { path: "/tickets", query });
+      navigate(this.$router, { path: "/dashboard/tickets", query });
     },
   },
 };

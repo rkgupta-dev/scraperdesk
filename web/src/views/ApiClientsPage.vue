@@ -2,7 +2,7 @@
   <!-- Admin: API keys for other systems, each with its own permissions. -->
   <div>
     <div class="d-flex align-items-center mb-3">
-      <h1 class="h5 mb-0">API clients</h1>
+      <h1 class="sr-page-title mb-0">API clients</h1>
       <b-button size="sm" variant="primary" class="ml-auto" @click="openForm(null)">+ New API client</b-button>
     </div>
 

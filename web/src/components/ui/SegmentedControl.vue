@@ -44,12 +44,13 @@ export default {
 </script>
 
 <style scoped>
+/* scraperAI's pill switch */
 .segmented {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  background: var(--sr-gray-100);
-  border-radius: var(--sr-radius);
+  background: var(--sr-surface-2);
+  border-radius: var(--sr-radius-pill);
 }
 .segment {
   flex: 1;
@@ -65,7 +66,7 @@ export default {
   white-space: nowrap;
   background: transparent;
   border: 0;
-  border-radius: calc(var(--sr-radius) - 3px);
+  border-radius: var(--sr-radius-pill);
   transition: background-color var(--sr-duration) var(--sr-ease), color var(--sr-duration) var(--sr-ease),
     box-shadow var(--sr-duration) var(--sr-ease);
 }

@@ -187,7 +187,7 @@ function seedData() {
   addAgent(null, { name: "Super Admin", employeeId: "SUPER001", role: "SUPER_ADMIN", password: "super123" });
 
   addOrg(
-    { name: "Demo Rentals", slug: "demo", codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4e44d8" },
+    { name: "Demo Rentals", slug: "demo", codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6" },
     [
       { name: "Admin", employeeId: "ADMIN001", role: "ADMIN", password: "admin123" },
       { name: "Priya Sharma", employeeId: "AGENT001", role: "AGENT", password: "agent123" },

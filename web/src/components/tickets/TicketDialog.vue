@@ -15,7 +15,7 @@
     <template #modal-header="{ close }">
       <span class="sr-code td-code">{{ shownCode }}</span>
       <div class="td-actions">
-        <b-button :to="shownCode ? `/t/${shownCode}` : '/tickets'" variant="outline-primary" size="sm">
+        <b-button :to="shownCode ? `/dashboard/t/${shownCode}` : '/dashboard/tickets'" variant="outline-primary" size="sm">
           <app-icon name="external-link" :size="15"></app-icon>Expand
         </b-button>
         <b-button variant="outline-secondary" size="sm" @click="close()">

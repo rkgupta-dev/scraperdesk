@@ -236,7 +236,7 @@ export function errorMessage(error, fallback = "Something went wrong") {
 }
 
 export function ticketPath(code) {
-  return `/t/${code}`;
+  return `/dashboard/t/${code}`;
 }
 
 // "nw 12" / "NW000012" → "NW000012" for the org's prefix, else null.

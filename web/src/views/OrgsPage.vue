@@ -121,7 +121,7 @@ export default {
     openForm(org) {
       this.form = org
         ? EDITABLE.reduce((f, k) => ({ ...f, [k]: org[k] }), { id: org.id })
-        : { id: null, name: "", slug: "", codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4e44d8", logoUrl: "", active: true };
+        : { id: null, name: "", slug: "", codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6", logoUrl: "", active: true };
       this.admin = { name: "", employeeId: "", password: "" };
       this.formOpen = true;
     },
@@ -151,7 +151,7 @@ export default {
     // Work inside this org; reload so nothing from the previous one stays cached.
     open(org) {
       this.$store.dispatch("switchOrg", org.id);
-      window.location.assign("/");
+      window.location.assign("/dashboard");
     },
   },
 };

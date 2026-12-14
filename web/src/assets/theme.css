@@ -7,63 +7,72 @@
  * the --sr-primary* variables at runtime with a contrast-safe version of it.
  */
 :root {
-  /* Brand (runtime) */
-  --sr-primary: #4e44d8;
-  --sr-primary-hover: #4038b8;
-  --sr-primary-active: #362fa0;
-  --sr-primary-soft: #eeedfb;
-  --sr-primary-soft-hover: #e2e0f8;
-  --sr-primary-ring: rgba(78, 68, 216, 0.28);
-  --sr-on-primary: #ffffff;
+  /* Brand. The org's colour, if it set one, arrives at runtime as the
+     --sr-brand-* variables (store.js applyOrg → services/color.js); otherwise
+     scraperAI's cobalt. Light and dark each have their own set. */
+  --sr-primary: var(--sr-brand-primary, #3b6fdf);
+  --sr-primary-hover: var(--sr-brand-primary-hover, #3462c8);
+  --sr-primary-active: var(--sr-brand-primary-active, #2f58b4);
+  --sr-primary-soft: var(--sr-brand-primary-soft, #eaf0fc);
+  --sr-primary-soft-hover: var(--sr-brand-primary-soft-hover, #dbe5fa);
+  --sr-primary-ring: var(--sr-brand-primary-ring, rgba(65, 118, 230, 0.28));
+  --sr-on-primary: var(--sr-brand-on-primary, #ffffff);
 
   /* Charts (fixed categorical slots, validated as a pair for colour-blind separation) */
   --sr-chart-1: #2a78d6;
   --sr-chart-2: #eb6834;
   --sr-chart-grid: var(--sr-gray-200);
 
-  /* Neutrals */
+  /* Neutrals (scraperAI's palette: warm canvas, hairline borders, ink text).
+     Components use the ramp by role: 50/100 fills, 200/300 borders,
+     500-600 secondary text, 800-900 text. Dark mode flips the ramp. */
   --sr-white: #ffffff;
-  --sr-gray-25: #fcfcfd;
-  --sr-gray-50: #f9fafb;
-  --sr-gray-100: #f2f4f7;
-  --sr-gray-200: #e4e7ec;
-  --sr-gray-300: #d0d5dd;
-  --sr-gray-400: #98a2b3;
-  --sr-gray-500: #667085;
-  --sr-gray-600: #475467;
-  --sr-gray-700: #344054;
-  --sr-gray-800: #1d2939;
-  --sr-gray-900: #101828;
+  --sr-gray-25: #fcfcfc;
+  --sr-gray-50: #f9f8f8;
+  --sr-gray-100: #f1f3f7;
+  --sr-gray-200: #eae9e9;
+  --sr-gray-300: #c3ccd9;
+  --sr-gray-400: #9aa1ad;
+  --sr-gray-500: #6b7079;
+  --sr-gray-600: #575757;
+  --sr-gray-700: #3a3f48;
+  --sr-gray-800: #2a2f38;
+  --sr-gray-900: #1e232c;
 
   /* Semantic */
-  --sr-success: #067647;
-  --sr-success-bg: #ecfdf3;
-  --sr-success-border: #abefc6;
-  --sr-warning: #b54708;
-  --sr-warning-bg: #fffaeb;
-  --sr-warning-border: #fedf89;
-  --sr-danger: #d92d20;
-  --sr-danger-hover: #b42318;
-  --sr-danger-bg: #fef3f2;
-  --sr-danger-border: #fecdca;
-  --sr-info: #175cd3;
-  --sr-info-bg: #eff8ff;
-  --sr-info-border: #b2ddff;
+  --sr-success: #15803d;
+  --sr-success-bg: #ecf8f0;
+  --sr-success-border: #b7e4c7;
+  --sr-warning: #b45309;
+  --sr-warning-bg: #fdf6ec;
+  --sr-warning-border: #f6d9a8;
+  --sr-danger: #dc2626;
+  --sr-danger-hover: #b91c1c;
+  --sr-danger-bg: #fdf0f0;
+  --sr-danger-border: #f5c6c6;
+  --sr-info: #2f5bc0;
+  --sr-info-bg: #edf2fd;
+  --sr-info-border: #c0d0ee;
 
   /* Surfaces & text */
   --sr-bg: var(--sr-gray-50);
   --sr-surface: var(--sr-white);
+  --sr-surface-2: #edf1f8; /* pill / glass fill: search, segmented controls */
   --sr-surface-hover: var(--sr-gray-50);
+  --sr-hover: rgba(21, 36, 67, 0.05);
   --sr-border: var(--sr-gray-200);
   --sr-border-strong: var(--sr-gray-300);
   --sr-text: var(--sr-gray-900);
   --sr-text-secondary: var(--sr-gray-600);
   --sr-text-muted: var(--sr-gray-500);
   --sr-text-disabled: var(--sr-gray-400);
+  --sr-heading: #152443; /* headline navy: page and area titles */
+  --sr-backdrop: rgba(16, 24, 40, 0.45);
 
-  /* Typography */
-  --sr-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --sr-font-mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Typography: DM Sans for the interface, Montserrat 400 for display titles */
+  --sr-font: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sr-font-display: Montserrat, ui-sans-serif, system-ui, sans-serif;
+  --sr-font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
   --sr-text-xs: 12px;
   --sr-text-sm: 13px;
   --sr-text-base: 14px;
@@ -92,26 +101,28 @@
   --sr-space-24: 96px;
 
   /* Icon tones (stat cards, empty states) */
-  --sr-tone-purple: #8b5cf6;
-  --sr-tone-purple-bg: #f5f3ff;
-  --sr-tone-red: #e5484d;
-  --sr-tone-red-bg: #fff1f2;
-  --sr-tone-orange: #f59e0b;
-  --sr-tone-orange-bg: #fffbeb;
-  --sr-tone-green: #22a55b;
-  --sr-tone-green-bg: #f0fdf4;
-  --sr-tone-blue: #3b82f6;
-  --sr-tone-blue-bg: #eff6ff;
+  --sr-tone-purple: #7c3aed;
+  --sr-tone-purple-bg: #f3effd;
+  --sr-tone-red: #dc2626;
+  --sr-tone-red-bg: #fdf0f0;
+  --sr-tone-orange: #ea580c;
+  --sr-tone-orange-bg: #fdf3ec;
+  --sr-tone-green: #16a34a;
+  --sr-tone-green-bg: #ecf8f0;
+  --sr-tone-blue: #3b6fdf;
+  --sr-tone-blue-bg: #edf2fd;
 
-  /* Shape */
-  --sr-radius-sm: 8px;
-  --sr-radius: 10px;
-  --sr-radius-lg: 14px;
-  --sr-radius-pill: 999px;
-  --sr-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --sr-shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
-  --sr-shadow-md: 0 8px 16px -4px rgba(16, 24, 40, 0.1), 0 2px 6px -2px rgba(16, 24, 40, 0.05);
-  --sr-shadow-lg: 0 20px 24px -4px rgba(16, 24, 40, 0.1), 0 8px 8px -4px rgba(16, 24, 40, 0.04);
+  /* Shape: pill buttons, 12px inputs and menus, 16px cards, 24px dialogs */
+  --sr-radius-sm: 10px;
+  --sr-radius: 12px;
+  --sr-radius-lg: 16px;
+  --sr-radius-xl: 24px;
+  --sr-radius-pill: 100px;
+  /* Flat cards and controls, as in scraperAI; only floating layers cast a shadow */
+  --sr-shadow-xs: 0 0 0 0 transparent;
+  --sr-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --sr-shadow-md: 0 12px 32px rgba(21, 36, 67, 0.1), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --sr-shadow-lg: 0 24px 56px rgba(21, 36, 67, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
 
   /* Controls: 36/32px with a mouse, 44px on touch and small screens */
   --sr-control-h: 36px;
@@ -119,31 +130,36 @@
 
   /* Motion */
   --sr-duration: 160ms;
-  --sr-ease: cubic-bezier(0.2, 0, 0, 1);
+  --sr-ease: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* Layout */
-  --sr-sidebar-w: 260px;
+  /* Layout (scraperAI's shell: rail card | sidebar + page card, on the canvas) */
+  --sr-rail-w: 76px;
+  --sr-sidebar-w: 288px;
   --sr-sidebar-w-collapsed: 76px;
+  --sr-frame-gap: 6px;
   --sr-topbar-h: 64px;
 
-  /* Marketing (public landing page only; shares the scraperAI site's palette,
-     which is also the scraperDesk logo's sky → blue → violet). Not org-branded. */
-  --sr-mk-sky: #2188fa;
-  --sr-mk-blue: #1e38f4;
-  --sr-mk-violet: #5d24eb;
-  --sr-mk-ink: #0b1230;
-  --sr-mk-muted: #4b5163;
-  --sr-mk-body: #2b3040;
-  --sr-mk-tint: #f4f6ff;
-  --sr-mk-line: rgba(11, 18, 48, 0.08);
-  --sr-mk-sky-wash: #e6f1ff;
-  --sr-mk-violet-wash: #efe7ff;
-  --sr-mk-chip: #eaf0ff;
+  color-scheme: light;
+
+  /* Marketing (public landing page only): scraperAI's landing palette, a
+     soft sky → cobalt gradient and headline navy. Not org-branded. */
+  --sr-mk-sky: #7ea2ec;
+  --sr-mk-blue: #4176e6;
+  --sr-mk-violet: #3b6fdf;
+  --sr-mk-ink: #152443;
+  --sr-mk-muted: #575757;
+  --sr-mk-body: #1e232c;
+  --sr-mk-tint: #f4f7fc;
+  --sr-mk-line: rgba(21, 36, 67, 0.08);
+  --sr-mk-sky-wash: #ebf2f9;
+  --sr-mk-violet-wash: #e9eef7;
+  --sr-mk-chip: #ebf2f9;
+  --sr-mk-pill-border: #c3ccd9;
   --sr-mk-dot-red: #ff5f57; /* macOS window controls on the landing mock */
   --sr-mk-dot-yellow: #febc2e;
   --sr-mk-dot-green: #28c840;
   --sr-mk-gradient: linear-gradient(100deg, var(--sr-mk-sky) 0%, var(--sr-mk-blue) 50%, var(--sr-mk-violet) 100%);
-  --sr-mk-shadow-cta: 0 10px 24px rgba(30, 56, 244, 0.3);
+  --sr-mk-shadow-cta: 0 10px 24px rgba(65, 118, 230, 0.3);
   --sr-mk-shadow-card: 0 20px 40px rgba(11, 18, 48, 0.08);
   --sr-mk-shadow-lift: 0 16px 32px rgba(11, 18, 48, 0.08);
   --sr-mk-text-display: clamp(2rem, 4.6vw, 3.4rem);
@@ -178,6 +194,75 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---- Dark (scraperAI's Harness palette: near-black canvas) ----------------
+   services/theme.js sets data-theme="dark" on <html> inside the app; public
+   pages (landing, sign-in) stay light. The grey ramp flips, so components
+   that use it by role keep working. */
+:root[data-theme="dark"] {
+  --sr-primary: var(--sr-brand-primary-dark, #8fb0f5);
+  --sr-primary-hover: var(--sr-brand-primary-dark-hover, #a9c2f7);
+  --sr-primary-active: var(--sr-brand-primary-dark-active, #c0d2fa);
+  --sr-primary-soft: var(--sr-brand-primary-dark-soft, rgba(65, 118, 230, 0.18));
+  --sr-primary-soft-hover: var(--sr-brand-primary-dark-soft-hover, rgba(65, 118, 230, 0.28));
+  --sr-primary-ring: var(--sr-brand-primary-dark-ring, rgba(143, 176, 245, 0.45));
+  --sr-on-primary: var(--sr-brand-on-primary-dark, #0a0a0a);
+
+  --sr-white: #0f0f0f;
+  --sr-gray-25: #121212;
+  --sr-gray-50: #141414;
+  --sr-gray-100: #1a1f28;
+  --sr-gray-200: #1f1f1f;
+  --sr-gray-300: #2e3542;
+  --sr-gray-400: #5b616b;
+  --sr-gray-500: #8a8a8a;
+  --sr-gray-600: #b5b8bf;
+  --sr-gray-700: #d0d3d9;
+  --sr-gray-800: #e6e7ea;
+  --sr-gray-900: #ffffff;
+
+  --sr-success: #86efac;
+  --sr-success-bg: rgba(74, 222, 128, 0.12);
+  --sr-success-border: rgba(74, 222, 128, 0.26);
+  --sr-warning: #fcd34d;
+  --sr-warning-bg: rgba(251, 191, 36, 0.12);
+  --sr-warning-border: rgba(251, 191, 36, 0.26);
+  --sr-danger: #f87171;
+  --sr-danger-hover: #fca5a5;
+  --sr-danger-bg: rgba(248, 113, 113, 0.12);
+  --sr-danger-border: rgba(248, 113, 113, 0.28);
+  --sr-info: #a9c2f7;
+  --sr-info-bg: rgba(65, 118, 230, 0.18);
+  --sr-info-border: rgba(65, 118, 230, 0.32);
+
+  --sr-bg: #0a0a0a;
+  --sr-surface: #0f0f0f;
+  --sr-surface-2: #1a1f28;
+  --sr-surface-hover: #161616;
+  --sr-hover: rgba(255, 255, 255, 0.05);
+  --sr-heading: #ffffff;
+  --sr-backdrop: rgba(0, 0, 0, 0.6);
+
+  --sr-tone-purple: #c4b5fd;
+  --sr-tone-purple-bg: rgba(167, 139, 250, 0.16);
+  --sr-tone-red: #fca5a5;
+  --sr-tone-red-bg: rgba(248, 113, 113, 0.14);
+  --sr-tone-orange: #fdba74;
+  --sr-tone-orange-bg: rgba(251, 146, 60, 0.16);
+  --sr-tone-green: #86efac;
+  --sr-tone-green-bg: rgba(74, 222, 128, 0.12);
+  --sr-tone-blue: #a9c2f7;
+  --sr-tone-blue-bg: rgba(65, 118, 230, 0.18);
+
+  --sr-chart-1: #6ea8ff;
+  --sr-chart-2: #f59262;
+
+  --sr-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --sr-shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.5);
+  --sr-shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 72px rgba(0, 0, 0, 0.55);
+
+  color-scheme: dark;
 }
 
 /* ---- Base ---------------------------------------------------------------- */
@@ -273,7 +358,7 @@ small {
   font-size: var(--sr-text-base);
   font-weight: var(--sr-weight-medium);
   line-height: 1.2;
-  border-radius: var(--sr-radius-sm);
+  border-radius: var(--sr-radius-pill);
   white-space: nowrap;
   transition: background-color var(--sr-duration) var(--sr-ease), border-color var(--sr-duration) var(--sr-ease),
     color var(--sr-duration) var(--sr-ease), box-shadow var(--sr-duration) var(--sr-ease);
@@ -283,7 +368,7 @@ small {
   min-height: var(--sr-control-h-sm);
   padding: 0 var(--sr-space-3);
   font-size: var(--sr-text-sm);
-  border-radius: var(--sr-radius-sm);
+  border-radius: var(--sr-radius-pill);
 }
 .btn-block {
   display: flex;
@@ -441,7 +526,7 @@ small {
 .btn-ghost:hover,
 .btn-ghost:focus {
   color: var(--sr-gray-900);
-  background: var(--sr-gray-100);
+  background: var(--sr-hover);
 }
 .btn-ghost:not(:disabled):not(.disabled):active,
 .btn-ghost.active {
@@ -451,9 +536,9 @@ small {
 /* Soft square buttons (top bar actions) */
 .btn-soft {
   color: var(--sr-gray-600);
-  background: var(--sr-gray-100);
+  background: var(--sr-surface-2);
   border-color: transparent;
-  border-radius: var(--sr-radius);
+  border-radius: var(--sr-radius-pill);
 }
 .btn-soft:hover,
 .btn-soft:focus {
@@ -477,7 +562,7 @@ small {
 }
 .btn-group[role="group"] {
   box-shadow: var(--sr-shadow-xs);
-  border-radius: var(--sr-radius-sm);
+  border-radius: var(--sr-radius-pill);
 }
 
 /* ---- Forms --------------------------------------------------------------- */
@@ -513,7 +598,7 @@ small.form-text {
   color: var(--sr-text);
   background-color: var(--sr-surface);
   border: 1px solid var(--sr-border-strong);
-  border-radius: var(--sr-radius-sm);
+  border-radius: var(--sr-radius);
   box-shadow: var(--sr-shadow-xs);
   transition: border-color var(--sr-duration) var(--sr-ease), box-shadow var(--sr-duration) var(--sr-ease);
 }
@@ -522,7 +607,7 @@ small.form-text {
   height: var(--sr-control-h-sm);
   padding: 0 var(--sr-space-3);
   font-size: var(--sr-text-sm);
-  border-radius: var(--sr-radius-sm);
+  border-radius: var(--sr-radius);
 }
 @media (max-width: 767.98px), (pointer: coarse) {
   /* iOS zooms into inputs under 16px */
@@ -707,7 +792,7 @@ textarea.form-control-sm {
 }
 .badge-dark {
   color: #fff;
-  background: var(--sr-gray-700);
+  background: #3a3f48;
 }
 .badge-success {
   color: var(--sr-success);
@@ -814,6 +899,7 @@ textarea.form-control-sm {
 /* ---- Cards, modals, dropdowns ------------------------------------------- */
 
 .card {
+  background: var(--sr-surface);
   border-color: var(--sr-border);
   border-radius: var(--sr-radius-lg);
   box-shadow: var(--sr-shadow-xs);
@@ -821,11 +907,13 @@ textarea.form-control-sm {
 
 .modal-backdrop.show {
   opacity: 1;
-  background: rgba(16, 24, 40, 0.45);
+  background: var(--sr-backdrop);
 }
 .modal-content {
+  color: var(--sr-text);
+  background: var(--sr-surface);
   border: 0;
-  border-radius: var(--sr-radius-lg);
+  border-radius: var(--sr-radius-xl);
   box-shadow: var(--sr-shadow-lg);
 }
 .modal-header {
@@ -893,6 +981,7 @@ textarea.form-control-sm {
   padding: var(--sr-space-1);
   font-size: var(--sr-text-base);
   color: var(--sr-text);
+  background: var(--sr-surface);
   border: 1px solid var(--sr-border);
   border-radius: var(--sr-radius);
   box-shadow: var(--sr-shadow-md);
@@ -983,12 +1072,37 @@ textarea.form-control-sm {
   border-color: transparent;
 }
 
+/* ---- Dark: Bootstrap's own images and overlays -------------------------- */
+
+:root[data-theme="dark"] .custom-select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5' viewBox='0 0 4 5'%3e%3cpath fill='%23b5b8bf' d='M2 0L0 2h4zm0 5L0 3h4z'/%3e%3c/svg%3e");
+}
+:root[data-theme="dark"] .close {
+  color: var(--sr-text);
+}
+:root[data-theme="dark"] .b-skeleton-animate-wave::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+}
+:root[data-theme="dark"] .iziToast.sr-toast > .iziToast-close {
+  filter: none;
+}
+:root[data-theme="dark"] .custom-switch .custom-control-label::after {
+  background-color: #e6e7ea;
+}
+:root[data-theme="dark"] .table {
+  color: var(--sr-text);
+}
+:root[data-theme="dark"] ::selection {
+  background: rgba(143, 176, 245, 0.3);
+}
+
 /* ---- Tooltips ------------------------------------------------------------ */
 
 .tooltip-inner {
   padding: var(--sr-space-1) var(--sr-space-2);
   font-size: var(--sr-text-xs);
-  background: var(--sr-gray-900);
+  color: #ffffff;
+  background: #17181c;
   border-radius: var(--sr-radius-sm);
 }
 

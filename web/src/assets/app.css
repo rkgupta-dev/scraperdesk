@@ -25,6 +25,23 @@ a.sr-code:hover {
   text-transform: uppercase;
 }
 
+/* Page title (as PageHeader's): Montserrat 400, headline navy */
+.sr-page-title {
+  margin: 0;
+  font-family: var(--sr-font-display);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 40px;
+  letter-spacing: -0.01em;
+  color: var(--sr-heading);
+}
+@media (max-width: 575.98px) {
+  .sr-page-title {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
+
 /* Section title inside a card */
 .sr-card-title {
   margin: 0;

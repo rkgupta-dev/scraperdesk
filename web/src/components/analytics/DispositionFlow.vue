@@ -4,7 +4,7 @@
   <div class="flow">
     <b-table :items="funnel.stages" :fields="fields" small responsive class="mb-0" primary-key="stageId">
       <template #cell(name)="{ item }">
-        <router-link :to="{ path: '/tickets', query: { pipeline: funnel.slug, stage: String(item.stageId), outcome: item.outcome === 'open' ? undefined : 'all' } }">
+        <router-link :to="{ path: '/dashboard/tickets', query: { pipeline: funnel.slug, stage: String(item.stageId), outcome: item.outcome === 'open' ? undefined : 'all' } }">
           <stage-chip :stage="item"></stage-chip>
         </router-link>
       </template>

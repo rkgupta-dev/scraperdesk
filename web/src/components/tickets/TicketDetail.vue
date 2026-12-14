@@ -28,7 +28,7 @@
       :title="`SR ${code} wasn't found`"
       description="Check the code. It may also belong to another organization."
     >
-      <b-button to="/tickets" variant="outline-secondary">Back to SRs</b-button>
+      <b-button to="/dashboard/tickets" variant="outline-secondary">Back to SRs</b-button>
     </empty-state>
 
     <div v-else-if="ticket" class="detail-grid">
@@ -39,7 +39,7 @@
             <span class="sr-code">{{ ticket.code }}</span>
             <b-badge :variant="outcomeMeta(ticket.outcome).variant">{{ outcomeMeta(ticket.outcome).text }}</b-badge>
             <span v-if="ticket.pipeline" class="d-meta-text">
-              <router-link :to="{ path: '/tickets', query: { pipeline: ticket.pipeline.slug } }">{{ ticket.pipeline.name }}</router-link>
+              <router-link :to="{ path: '/dashboard/tickets', query: { pipeline: ticket.pipeline.slug } }">{{ ticket.pipeline.name }}</router-link>
               <template v-if="ticket.pipeline.category"> · {{ ticket.pipeline.category }}</template>
             </span>
             <b-button variant="outline-secondary" size="sm" class="d-share" aria-label="Copy link" @click="copyLink">

@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="d-flex align-items-center mb-3">
-      <h1 class="h5 mb-0">Agents</h1>
+      <h1 class="sr-page-title mb-0">Agents</h1>
       <b-button v-if="isAdmin" size="sm" variant="primary" class="ml-auto" @click="openForm(null)">+ Add agent</b-button>
     </div>
 
@@ -13,7 +13,7 @@
           <b-badge v-if="item.status !== 1" variant="light" class="ml-1">Inactive</b-badge>
         </template>
         <template #cell(openTickets)="{ item }">
-          <router-link :to="{ path: '/tickets', query: { assignee: String(item.id) } }">{{ item.openTickets }}</router-link>
+          <router-link :to="{ path: '/dashboard/tickets', query: { assignee: String(item.id) } }">{{ item.openTickets }}</router-link>
         </template>
         <template #cell(actions)="{ item }">
           <template v-if="isAdmin">
