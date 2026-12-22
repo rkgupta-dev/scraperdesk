@@ -314,7 +314,7 @@ export const CHANNELS = [
   { value: "webchat", text: "Web chat", icon: "messages-square" },
   { value: "email", text: "Email", icon: "mail" },
   { value: "voice", text: "Phone call", icon: "phone" },
-  { value: "manual", text: "Added by hand", icon: "pencil" },
+  { value: "manual", text: "Added by hand", icon: "user" },
   { value: "api", text: "API", icon: "key-round" },
 ];
 

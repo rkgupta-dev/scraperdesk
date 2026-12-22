@@ -435,7 +435,10 @@ small {
 .btn-outline-secondary:not(:disabled):not(.disabled):active,
 .btn-light:not(:disabled):not(.disabled):active,
 .btn-outline-light:not(:disabled):not(.disabled):active,
-.btn-outline-secondary:not(:disabled):not(.disabled).active {
+.btn-outline-secondary:not(:disabled):not(.disabled).active,
+.show > .btn-secondary.dropdown-toggle,
+.show > .btn-outline-secondary.dropdown-toggle,
+.show > .btn-light.dropdown-toggle {
   color: var(--sr-gray-900);
   background: var(--sr-gray-100);
   border-color: var(--sr-border-strong);
@@ -529,6 +532,7 @@ small {
   background: var(--sr-hover);
 }
 .btn-ghost:not(:disabled):not(.disabled):active,
+.show > .btn-ghost.dropdown-toggle,
 .btn-ghost.active {
   color: var(--sr-gray-900);
   background: var(--sr-gray-200);
@@ -914,6 +918,12 @@ textarea.form-control-sm {
   background: var(--sr-surface);
   border: 0;
   border-radius: var(--sr-radius-xl);
+  box-shadow: var(--sr-shadow-lg);
+}
+/* The dialog itself takes focus on opening; only its controls show a ring */
+.modal-content:focus,
+.modal-content:focus-visible {
+  outline: 0;
   box-shadow: var(--sr-shadow-lg);
 }
 .modal-header {

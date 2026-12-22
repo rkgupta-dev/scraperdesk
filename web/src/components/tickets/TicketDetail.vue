@@ -35,19 +35,16 @@
       <div class="detail-main">
         <!-- Head -->
         <section class="d-head">
-          <div class="d-meta">
-            <span class="sr-code">{{ ticket.code }}</span>
-            <status-badge :status="ticket.status"></status-badge>
-            <b-badge v-if="ticket.outcome !== 'open'" :variant="outcomeMeta(ticket.outcome).variant">{{ outcomeMeta(ticket.outcome).text }}</b-badge>
-            <span class="d-meta-text"><app-icon :name="channelMeta(ticket.channel).icon" :size="13"></app-icon> {{ channelMeta(ticket.channel).text }}</span>
-            <span v-if="ticket.pipeline" class="d-meta-text">
-              <router-link :to="{ path: '/dashboard/tickets', query: { pipeline: ticket.pipeline.slug } }">{{ ticket.pipeline.name }}</router-link>
-              <template v-if="ticket.pipeline.category"> · {{ ticket.pipeline.category }}</template>
-            </span>
-            <b-button variant="outline-secondary" size="sm" class="d-share" aria-label="Copy link" @click="copyLink">
-              <app-icon name="link" :size="15"></app-icon><span class="d-none d-sm-inline">Copy link</span>
-            </b-button>
-            <b-dropdown right variant="outline-secondary" size="sm" no-caret toggle-class="d-more" aria-label="More actions">
+          <div class="d-top">
+            <div class="d-meta">
+              <span v-if="!inDialog" class="sr-code">{{ ticket.code }}</span>
+              <router-link v-if="ticket.pipeline" :to="{ path: '/dashboard/tickets', query: { pipeline: ticket.pipeline.slug } }">{{ ticket.pipeline.name }}</router-link>
+              <span class="d-channel"><app-icon :name="channelMeta(ticket.channel).icon" :size="14"></app-icon>{{ channelMeta(ticket.channel).text }}</span>
+              <span>Created {{ formatRelativeTime(ticket.createdAt) }}</span>
+            </div>
+            <div class="d-tools">
+              <icon-button icon="link" label="Copy link" size="sm" @click="copyLink"></icon-button>
+            <b-dropdown right variant="ghost" size="sm" no-caret toggle-class="d-more" title="More actions">
               <template #button-content><app-icon name="ellipsis" :size="16"></app-icon><span class="sr-visually-hidden">More actions</span></template>
               <b-dropdown-item v-if="can('ticket:merge')" @click="mergeOpen = true"><app-icon name="git-merge" :size="15"></app-icon>Merge into another SR</b-dropdown-item>
               <b-dropdown-item v-if="can('ticket:update') && ticket.active" @click="snoozeOpen = true"><app-icon name="pause" :size="15"></app-icon>Snooze</b-dropdown-item>
@@ -60,20 +57,8 @@
                 <b-dropdown-item variant="danger" @click="remove"><app-icon name="trash-2" :size="15"></app-icon>Delete SR</b-dropdown-item>
               </template>
             </b-dropdown>
+            </div>
           </div>
-          <p v-if="ticket.mergedInto" class="d-notice">
-            <app-icon name="git-merge" :size="15"></app-icon>Merged into
-            <a :href="ticketHref(ticket.mergedInto)" @click="openRelated(ticket.mergedInto, $event)">{{ ticket.mergedInto }}</a>
-          </p>
-          <p v-else-if="ticket.followUpOf" class="d-notice">
-            <app-icon name="external-link" :size="15"></app-icon>Follows up on
-            <a :href="ticketHref(ticket.followUpOf)" @click="openRelated(ticket.followUpOf, $event)">{{ ticket.followUpOf }}</a>
-          </p>
-          <p v-if="ticket.snoozedUntil" class="d-notice">
-            <app-icon name="pause" :size="15"></app-icon>Snoozed until {{ formatRelativeTime(ticket.snoozedUntil) }}
-            <b-button variant="link" size="sm" class="p-0" @click="update({ snoozedUntil: null })">Unsnooze</b-button>
-          </p>
-
           <b-form v-if="editingTitle" class="d-title-form" novalidate @submit.prevent="saveTitle">
             <label :for="`title-${ticket.code}`" class="sr-visually-hidden">Title</label>
             <b-form-input
@@ -95,55 +80,66 @@
             <component :is="inDialog ? 'h2' : 'h1'" class="d-title">{{ ticket.title }}</component>
             <icon-button icon="pencil" label="Edit title" size="sm" @click="startTitleEdit"></icon-button>
           </div>
-        </section>
 
-        <!-- Status (T2) -->
-        <section class="sr-card sr-card-body d-status" aria-labelledby="status-heading">
-          <h3 id="status-heading" class="sr-overline mb-3">Status</h3>
-          <div class="stage-buttons" role="group" aria-labelledby="status-heading">
-            <button
-              v-for="st in statuses"
-              :key="st.value"
-              type="button"
-              class="stage-btn"
-              :class="{ current: st.value === ticket.status }"
-              :disabled="saving || st.value === ticket.status || !can('ticket:update') || (ticket.status === 'closed')"
-              :aria-current="st.value === ticket.status ? 'true' : null"
-              :title="st.hint"
-              @click="setStatus(st.value)"
-            >
-              {{ st.text }}<kbd v-if="st.value === 'solved'" class="sr-kbd d-none d-lg-inline">S</kbd>
-            </button>
-          </div>
-        </section>
+          <!-- Status (T2), disposition, and the one next step -->
+          <div class="d-bar">
+            <b-dropdown variant="outline-secondary" no-caret class="pick" toggle-class="pick-toggle" menu-class="pick-menu" :disabled="saving || ticket.status === 'closed' || !can('ticket:update')">
+              <template #button-content>
+                <span class="pick-label">Status</span>
+                <status-badge :status="ticket.status"></status-badge>
+                <app-icon name="chevron-down" :size="15" class="pick-chevron"></app-icon>
+              </template>
+              <b-dropdown-item-button v-for="st in statuses" :key="st.value" :active="st.value === ticket.status" @click="pickStatus(st.value)">
+                <span class="pick-item">
+                  <span class="pick-name">{{ st.text }}</span>
+                  <span class="pick-hint">{{ st.hint }}</span>
+                </span>
+                <app-icon v-if="st.value === ticket.status" name="check" :size="15" class="pick-check"></app-icon>
+              </b-dropdown-item-button>
+            </b-dropdown>
 
-        <!-- Dispositions -->
-        <section class="sr-card sr-card-body d-stage" aria-labelledby="stage-heading">
-          <h3 id="stage-heading" class="sr-overline mb-3">{{ ticket.outcome === "open" ? "Move to disposition" : "Reopen or change" }}</h3>
-          <div v-for="g in stageGroups" :key="g.key" class="stage-group">
-            <span v-if="g.label" class="stage-group-label">{{ g.label }}</span>
-            <div class="stage-buttons">
-              <button
-                v-for="s in g.stages"
-                :key="s.id"
-                type="button"
-                class="stage-btn"
-                :class="{ current: s.id === ticket.stageId }"
-                :disabled="saving || s.id === ticket.stageId"
-                :aria-current="s.id === ticket.stageId ? 'true' : null"
-                :title="stageHint(s)"
-                @click="targetStage = s"
-              >
-                <span class="stage-dot" :style="{ background: s.color }" aria-hidden="true"></span>
-                {{ s.name }}
-                <span v-if="s.outcome !== 'open'" class="stage-outcome">({{ outcomeMeta(s.outcome).text }})</span>
-                <app-icon v-if="s.requiresReason" name="message-square" :size="12" class="stage-rule"></app-icon>
-                <app-icon v-if="s.requiresFollowUp" name="alarm-clock" :size="12" class="stage-rule"></app-icon>
-                <span v-if="stageHint(s)" class="sr-visually-hidden">, {{ stageHint(s) }}</span>
-              </button>
-            </div>
+            <b-dropdown variant="outline-secondary" no-caret class="pick" toggle-class="pick-toggle" menu-class="pick-menu" :disabled="saving || !stageGroups.length">
+              <template #button-content>
+                <span class="pick-label">Disposition</span>
+                <span class="stage-dot" :style="{ background: ticket.stage ? ticket.stage.color : null }" aria-hidden="true"></span>
+                <span class="pick-value">{{ ticket.stage ? ticket.stage.name : "None" }}</span>
+                <app-icon name="chevron-down" :size="15" class="pick-chevron"></app-icon>
+              </template>
+              <b-dropdown-group v-for="g in stageGroups" :key="g.key" :header="g.label">
+                <b-dropdown-item-button v-for="s in g.stages" :key="s.id" :active="s.id === ticket.stageId" @click="pickStage(s)">
+                  <span class="stage-dot" :style="{ background: s.color }" aria-hidden="true"></span>
+                  <span class="pick-item">
+                    <span class="pick-name">{{ s.name }}</span>
+                    <span v-if="stageHint(s)" class="pick-hint">{{ stageHint(s) }}</span>
+                  </span>
+                  <app-icon v-if="s.id === ticket.stageId" name="check" :size="15" class="pick-check"></app-icon>
+                </b-dropdown-item-button>
+              </b-dropdown-group>
+            </b-dropdown>
+
+            <template v-if="can('ticket:update')">
+              <b-button v-if="ticket.active" variant="outline-secondary" class="d-next" :disabled="saving" title="Shortcut: S" @click="setStatus('solved')">
+                <app-icon name="circle-check" :size="16"></app-icon>Mark solved
+              </b-button>
+              <b-button v-else-if="ticket.status !== 'closed'" variant="outline-secondary" class="d-next" :disabled="saving" @click="pickStatus('open')">
+                <app-icon name="rotate-ccw" :size="16"></app-icon>Reopen
+              </b-button>
+            </template>
           </div>
-          <p v-if="ticket.outcome !== 'open' && ticket.outcomeReason" class="d-reason">
+
+          <p v-if="ticket.mergedInto" class="d-notice">
+            <app-icon name="git-merge" :size="15"></app-icon>Merged into
+            <a :href="ticketHref(ticket.mergedInto)" @click="openRelated(ticket.mergedInto, $event)">{{ ticket.mergedInto }}</a>
+          </p>
+          <p v-else-if="ticket.followUpOf" class="d-notice">
+            <app-icon name="external-link" :size="15"></app-icon>Follows up on
+            <a :href="ticketHref(ticket.followUpOf)" @click="openRelated(ticket.followUpOf, $event)">{{ ticket.followUpOf }}</a>
+          </p>
+          <p v-if="ticket.snoozedUntil" class="d-notice">
+            <app-icon name="pause" :size="15"></app-icon>Snoozed until {{ formatRelativeTime(ticket.snoozedUntil) }}
+            <b-button variant="link" size="sm" class="p-0" @click="update({ snoozedUntil: null })">Unsnooze</b-button>
+          </p>
+          <p v-if="ticket.outcome !== 'open' && ticket.outcomeReason" class="d-notice">
             <app-icon name="info" :size="15"></app-icon>
             <span><strong>Closing reason:</strong> {{ ticket.outcomeReason }}</span>
           </p>
@@ -208,26 +204,26 @@
             <p v-if="ticket.slaState.paused" class="sr-meta mb-0">Paused while {{ statusText(ticket.status).toLowerCase() }}.</p>
           </div>
 
-          <div class="side-block">
-            <label :for="`team-${ticket.code}`" class="sr-overline">Team</label>
-            <b-form-select :id="`team-${ticket.code}`" :value="ticket.teamId" :options="teamOptions" :disabled="saving || !can('ticket:update')" @change="update({ teamId: $event })"></b-form-select>
-          </div>
-
-          <div class="side-block">
-            <label :for="`assignee-${ticket.code}`" class="sr-overline">Assignee</label>
-            <b-form-select :id="`assignee-${ticket.code}`" :value="ticket.assignedAgentId" :options="assigneeOptions" :disabled="saving" @change="assign"></b-form-select>
-            <b-button
-              v-if="me && me.orgId && ticket.assignedAgentId !== me.id && ticket.outcome === 'open'"
-              variant="link"
-              size="sm"
-              class="px-0 mt-1"
-              @click="assign(me.id)"
-            >Assign to me</b-button>
-          </div>
-
-          <div class="side-block">
-            <label :for="`priority-${ticket.code}`" class="sr-overline">Priority</label>
-            <b-form-select :id="`priority-${ticket.code}`" :value="ticket.priority" :options="priorityOptions" :disabled="saving" @change="update({ priority: $event })"></b-form-select>
+          <div class="side-rows">
+            <div class="side-row">
+              <label :for="`team-${ticket.code}`">Team</label>
+              <b-form-select :id="`team-${ticket.code}`" :value="ticket.teamId" :options="teamOptions" :disabled="saving || !can('ticket:update')" @change="update({ teamId: $event })"></b-form-select>
+            </div>
+            <div class="side-row">
+              <label :for="`assignee-${ticket.code}`">Assignee</label>
+              <b-form-select :id="`assignee-${ticket.code}`" :value="ticket.assignedAgentId" :options="assigneeOptions" :disabled="saving" @change="assign"></b-form-select>
+              <b-button
+                v-if="me && me.orgId && ticket.assignedAgentId !== me.id && ticket.outcome === 'open'"
+                variant="link"
+                size="sm"
+                class="side-row-extra"
+                @click="assign(me.id)"
+              >Assign to me</b-button>
+            </div>
+            <div class="side-row">
+              <label :for="`priority-${ticket.code}`">Priority</label>
+              <b-form-select :id="`priority-${ticket.code}`" :value="ticket.priority" :options="priorityOptions" :disabled="saving" @change="update({ priority: $event })"></b-form-select>
+            </div>
           </div>
 
           <div class="side-block">
@@ -481,7 +477,7 @@ export default {
       const all = (this.pipeline && this.pipeline.stages) || [];
       const closing = this.ticket.outcome !== "open";
       return [
-        { key: "open", label: closing ? "Reopen as" : "", stages: all.filter((s) => s.outcome === "open") },
+        { key: "open", label: closing ? "Reopen as" : "Move to", stages: all.filter((s) => s.outcome === "open") },
         { key: "close", label: closing ? "Closed as" : "Close as", stages: all.filter((s) => s.outcome !== "open") },
       ].filter((g) => g.stages.length);
     },
@@ -616,6 +612,16 @@ export default {
     setStatus(status) {
       return this.run(() => srApi.setStatus(this.ticket.code, status), `Status: ${statusMeta(status).text}`);
     },
+    // A closing disposition holds the SR closed whatever its status, so working
+    // it again needs an open disposition (which also reopens the status).
+    pickStatus(status) {
+      const firstOpen = this.ticket.outcome !== "open" && !["solved", "closed"].includes(status) && this.stageGroups.find((g) => g.key === "open");
+      if (firstOpen) this.targetStage = firstOpen.stages[0];
+      else if (status !== this.ticket.status) this.setStatus(status);
+    },
+    pickStage(stage) {
+      if (stage.id !== this.ticket.stageId) this.targetStage = stage;
+    },
     fieldValue(f) {
       const v = (this.ticket.customFields || {})[f.key];
       return v === undefined ? null : v;
@@ -717,7 +723,8 @@ export default {
     // ---- UI only ----
     stageHint(s) {
       const rules = [s.requiresReason && "needs a reason", s.requiresFollowUp && "needs a follow-up time"].filter(Boolean);
-      return rules.length ? `${s.name} ${rules.join(" and ")}` : null;
+      const text = rules.join(" and ");
+      return text ? text.charAt(0).toUpperCase() + text.slice(1) : null;
     },
     ticketHref(code) {
       return this.$router.resolve(ticketPath(code)).href;
@@ -768,26 +775,92 @@ export default {
 }
 
 /* Head */
+.d-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sr-space-3);
+  margin-bottom: var(--sr-space-1);
+}
 .d-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--sr-space-2) var(--sr-space-3);
-  margin-bottom: var(--sr-space-3);
+  gap: var(--sr-space-1) var(--sr-space-3);
+  min-width: 0;
+  min-height: var(--sr-control-h-sm);
+  font-size: var(--sr-text-sm);
+  color: var(--sr-text-muted);
 }
 .d-meta .sr-code {
   font-size: var(--sr-text-base);
 }
-.d-meta-text {
-  font-size: var(--sr-text-sm);
+.d-meta a {
+  font-weight: var(--sr-weight-medium);
+  color: var(--sr-text-secondary);
+}
+.d-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sr-space-1);
+}
+.d-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sr-space-1);
+}
+.d-tools ::v-deep .d-more {
+  width: var(--sr-control-h-sm);
+  padding: 0;
+}
+
+/* Status and disposition pickers */
+.d-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sr-space-2);
+  margin-top: var(--sr-space-4);
+}
+.pick ::v-deep .pick-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sr-space-2);
+  max-width: 100%;
+  padding: 0 var(--sr-space-3);
+}
+.pick-label {
+  font-weight: var(--sr-weight-regular);
   color: var(--sr-text-muted);
 }
-.d-meta-text a {
-  color: var(--sr-text-secondary);
-  font-weight: var(--sr-weight-medium);
+.pick-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.d-share {
+.pick-chevron {
+  flex-shrink: 0;
   margin-left: auto;
+  color: var(--sr-text-muted);
+}
+.pick ::v-deep .pick-menu {
+  min-width: 280px;
+  /* Fits under the button on a short screen, so it never slides up over it */
+  max-height: clamp(200px, calc(100vh - 360px), 440px);
+  overflow-y: auto;
+}
+.pick-item {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.pick-hint {
+  font-size: var(--sr-text-xs);
+  color: var(--sr-text-muted);
+}
+.pick-check {
+  flex-shrink: 0;
 }
 .d-title-row {
   display: flex;
@@ -795,7 +868,7 @@ export default {
   gap: var(--sr-space-2);
 }
 .d-title {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   font-size: var(--sr-text-xl);
@@ -865,91 +938,12 @@ export default {
 .sla-paused {
   color: var(--sr-text-muted);
 }
-.stage-btn .sr-kbd {
-  margin-left: var(--sr-space-1);
-}
-
-/* Dispositions */
-.stage-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sr-space-2);
-}
-.stage-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sr-space-2);
-  min-height: var(--sr-control-h);
-  padding: 0 var(--sr-space-3);
-  font-size: var(--sr-text-sm);
-  font-weight: var(--sr-weight-medium);
-  color: var(--sr-gray-700);
-  background: var(--sr-surface);
-  border: 1px solid var(--sr-border-strong);
-  border-radius: var(--sr-radius);
-  box-shadow: var(--sr-shadow-xs);
-  transition: background-color var(--sr-duration) var(--sr-ease), border-color var(--sr-duration) var(--sr-ease);
-}
-.stage-btn:hover:not(:disabled) {
-  background: var(--sr-gray-50);
-  border-color: var(--sr-gray-400);
-}
-.stage-btn:disabled:not(.current) {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.stage-btn.current {
-  color: #fff;
-  background: var(--sr-gray-800);
-  border-color: var(--sr-gray-800);
-  cursor: default;
-}
 .stage-dot {
   flex-shrink: 0;
   width: 8px;
   height: 8px;
   border-radius: var(--sr-radius-pill);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6);
 }
-.stage-outcome {
-  font-size: var(--sr-text-xs);
-  color: var(--sr-text-muted);
-}
-.current .stage-outcome {
-  color: var(--sr-gray-300);
-}
-.stage-rule {
-  color: var(--sr-text-muted);
-}
-.current .stage-rule {
-  color: var(--sr-gray-300);
-}
-.stage-group + .stage-group {
-  margin-top: var(--sr-space-4);
-}
-.stage-group-label {
-  display: block;
-  margin-bottom: var(--sr-space-2);
-  font-size: var(--sr-text-xs);
-  font-weight: var(--sr-weight-medium);
-  color: var(--sr-text-muted);
-}
-.d-reason {
-  display: flex;
-  gap: var(--sr-space-2);
-  margin: var(--sr-space-4) 0 0;
-  padding: var(--sr-space-3);
-  font-size: var(--sr-text-sm);
-  color: var(--sr-text-secondary);
-  background: var(--sr-gray-50);
-  border-radius: var(--sr-radius);
-}
-.d-reason .app-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
 
 /* Activity */
 .d-activity-head {
@@ -965,6 +959,26 @@ export default {
   display: flex;
   flex-direction: column;
   gap: var(--sr-space-5);
+}
+.side-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sr-space-2);
+}
+.side-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+}
+.side-row label {
+  margin: 0;
+  font-size: var(--sr-text-sm);
+  color: var(--sr-text-muted);
+}
+.side-row-extra {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0;
 }
 .side-block .sr-overline {
   display: block;
@@ -1084,7 +1098,30 @@ export default {
   color: var(--sr-text);
 }
 
-/* One column below lg: head, dispositions, customer/details, comment, activity. */
+/* The page shares the window with the sidebar, so it goes to one column sooner than the dialog. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .ticket-detail:not(.in-dialog) .detail-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sr-space-5);
+  }
+  .ticket-detail:not(.in-dialog) .detail-main {
+    display: contents;
+  }
+  .ticket-detail:not(.in-dialog) .detail-side {
+    position: static;
+    order: 3;
+  }
+  .ticket-detail:not(.in-dialog) .d-comment {
+    order: 4;
+  }
+  .ticket-detail:not(.in-dialog) .d-activity {
+    order: 5;
+  }
+}
+
+/* One column below lg: head, customer/details, comment, activity. */
 @media (max-width: 991.98px) {
   .detail-grid {
     display: flex;
@@ -1102,12 +1139,6 @@ export default {
   .d-head {
     order: 1;
   }
-  .d-status {
-    order: 2;
-  }
-  .d-stage {
-    order: 2;
-  }
   .d-comment {
     order: 4;
   }
@@ -1115,8 +1146,6 @@ export default {
     order: 5;
   }
   .d-head,
-  .d-status,
-  .d-stage,
   .d-comment,
   .d-activity {
     width: 100%;
@@ -1126,9 +1155,11 @@ export default {
   .d-title {
     font-size: var(--sr-text-lg);
   }
-  .d-share {
-    width: 44px;
-    padding: 0;
+  .d-bar > * {
+    flex: 1 1 100%;
+  }
+  .pick ::v-deep .pick-toggle {
+    width: 100%;
   }
   .d-activity-head {
     flex-wrap: wrap;

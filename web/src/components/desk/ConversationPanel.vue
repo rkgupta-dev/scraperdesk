@@ -19,12 +19,12 @@
       <div class="conv-summary-head">
         <app-icon name="sparkles" :size="14"></app-icon>
         <span class="sr-overline mb-0">Summary</span>
+        <span v-if="!ticket.aiSummary" class="sr-meta">None yet</span>
         <b-button v-if="canSummarize" variant="link" size="sm" class="ml-auto p-0" :disabled="summarizing" @click="summarize">
           <b-spinner v-if="summarizing" small></b-spinner>{{ ticket.aiSummary ? "Refresh" : "Summarize" }}
         </b-button>
       </div>
       <p v-if="ticket.aiSummary" class="conv-summary-text">{{ ticket.aiSummary }}</p>
-      <p v-else class="conv-summary-text text-muted">No summary yet.</p>
     </div>
 
     <div ref="scroller" class="conv-body" :aria-busy="String(loading)">
@@ -235,7 +235,6 @@ export default {
 }
 .conv-body {
   max-height: 460px;
-  min-height: 120px;
   overflow-y: auto;
   padding: var(--sr-space-4);
   background: var(--sr-gray-50);
