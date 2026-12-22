@@ -67,7 +67,7 @@ import toast from "@/toast";
 import OrgForm from "@/components/OrgForm.vue";
 import { srApi, asArray, formatUtcOffset } from "@/services/srTickets";
 
-const EDITABLE = ["name", "slug", "codePrefix", "utcOffsetMinutes", "brandColor", "logoUrl", "iconUrl", "active"];
+const EDITABLE = ["name", "slug", "codePrefix", "utcOffsetMinutes", "brandColor", "logoUrl", "iconUrl", "logoShape", "active"];
 
 export default {
   name: "OrgsPage",
@@ -126,7 +126,7 @@ export default {
     openForm(org) {
       this.form = org
         ? EDITABLE.reduce((f, k) => ({ ...f, [k]: org[k] }), { id: org.id })
-        : { id: null, name: "", slug: "", codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6", logoUrl: "", iconUrl: "", active: true };
+        : { id: null, name: "", slug: "", codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6", logoUrl: "", iconUrl: "", logoShape: "rounded", active: true };
       this.admin = { name: "", employeeId: "", password: "" };
       this.formOpen = true;
     },

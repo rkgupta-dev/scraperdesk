@@ -58,6 +58,7 @@ function describe(agent) {
     orgName: org ? org.name : "All organizations",
     logoUrl: org ? org.logoUrl : null,
     iconUrl: (org && org.iconUrl) || null,
+    logoShape: org ? org.logoShape : "rounded",
     brandColor: org ? org.brandColor : null,
     role: agent.role,
     name: agent.name,

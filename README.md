@@ -250,8 +250,8 @@ Errors are `{ message }`. The paths match what outreach's `src/services/crmTicke
 | GET | `/auth/accounts` | the accounts this sign-in can switch between |
 | POST | `/auth/switch` | `{ agentId }` → the login response for that account |
 | GET | `/outreach/user/loggedin/info` | the logged-in agent, with `org` |
-| GET | `/orgs/public/:slug` | no auth: `{ name, slug, brandColor, logoUrl, iconUrl }` for the login page |
-| GET / PATCH | `/orgs/current` | the current org's settings; PATCH is admin: `name, codePrefix, utcOffsetMinutes, brandColor, logoUrl, iconUrl, defaultDispositions` (`null` resets) |
+| GET | `/orgs/public/:slug` | no auth: `{ name, slug, brandColor, logoUrl, iconUrl, logoShape }` for the login page |
+| GET / PATCH | `/orgs/current` | the current org's settings; PATCH is admin: `name, codePrefix, utcOffsetMinutes, brandColor, logoUrl, iconUrl, logoShape, defaultDispositions` (`null` resets) |
 | GET | `/orgs` | super admin: `{ orgs }` with agent, funnel and open SR counts |
 | POST | `/orgs` | super admin: org settings plus `admin: { name, employeeId, password }`; also creates a "General" funnel |
 | PATCH | `/orgs/:id` | super admin: as `/orgs/current`, plus `slug` and `active` |

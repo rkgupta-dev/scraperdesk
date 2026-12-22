@@ -36,7 +36,7 @@ import OrgForm from "@/components/OrgForm.vue";
 import StageChip from "@/components/StageChip.vue";
 import { srApi } from "@/services/srTickets";
 
-const FIELDS = ["name", "codePrefix", "utcOffsetMinutes", "brandColor", "logoUrl", "iconUrl"];
+const FIELDS = ["name", "codePrefix", "utcOffsetMinutes", "brandColor", "logoUrl", "iconUrl", "logoShape"];
 
 export default {
   name: "OrgSettingsPage",

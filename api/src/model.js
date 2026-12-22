@@ -40,7 +40,8 @@ const DEFAULT_DISPOSITIONS = [
 ];
 
 // Settings a new org gets when none are given.
-const ORG_DEFAULTS = { codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6", logoUrl: null, iconUrl: null };
+const ORG_DEFAULTS = { codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6", logoUrl: null, iconUrl: null, logoShape: "rounded" };
+const LOGO_SHAPES = ["square", "rounded", "circle"];
 
 // Helpdesk settings every org has (db.js migrate() backfills them).
 const HELPDESK_DEFAULTS = {
@@ -86,8 +87,8 @@ function findOrg(idOrSlug) {
 // What agents see about their org (branding and display settings).
 function publicOrg(org) {
   if (!org) return null;
-  const { id, name, slug, codePrefix, utcOffsetMinutes, brandColor, logoUrl, iconUrl = null, active } = org;
-  return { id, name, slug, codePrefix, utcOffsetMinutes, brandColor, logoUrl, iconUrl, active };
+  const { id, name, slug, codePrefix, utcOffsetMinutes, brandColor, logoUrl, iconUrl = null, logoShape = "rounded", active } = org;
+  return { id, name, slug, codePrefix, utcOffsetMinutes, brandColor, logoUrl, iconUrl, logoShape, active };
 }
 
 function orgDispositions(org) {
@@ -312,6 +313,7 @@ module.exports = {
   agentRef,
   DEFAULT_DISPOSITIONS,
   ORG_DEFAULTS,
+  LOGO_SHAPES,
   uniqueSlug,
   findOrg,
   publicOrg,

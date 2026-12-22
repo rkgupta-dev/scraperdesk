@@ -22,7 +22,7 @@
 
       <div v-if="choice" class="glass">
         <button v-for="a in choice.accounts" :key="a.agentId" type="button" class="account" :disabled="loading" @click="pick(a)">
-          <img :src="a.icon" alt="" class="account-logo" />
+          <img :src="a.icon" alt="" class="account-logo" :style="{ borderRadius: `${36 * logoCorner(a.logoShape)}px` }" />
           <span class="account-text">
             <span class="account-name">{{ a.orgName }}</span>
             <span class="sr-meta">{{ a.name }} · {{ roleLabel(a.role) }}</span>
@@ -74,7 +74,7 @@
 
 <script>
 import { srApi, errorMessage } from "@/services/srTickets";
-import { initialIcon, resolveBrand } from "@/services/branding";
+import { initialIcon, logoCorner, resolveBrand } from "@/services/branding";
 import { renderGoogleButton } from "@/services/googleSignIn";
 import logo from "@/assets/brand/logo.png";
 
@@ -150,6 +150,7 @@ export default {
     pick(account) {
       return this.signIn("selectAccount", { selectionToken: this.choice.selectionToken, agentId: account.agentId });
     },
+    logoCorner,
     showChoice(result) {
       const brand = (a) => ({ ...a, name: a.orgName });
       this.choice = { ...result, accounts: result.accounts.map((a) => ({ ...a, icon: initialIcon(brand(a)) })) };
@@ -343,7 +344,6 @@ export default {
   width: 36px;
   height: 36px;
   object-fit: contain;
-  border-radius: var(--sr-radius-sm);
 }
 .account-text {
   display: flex;

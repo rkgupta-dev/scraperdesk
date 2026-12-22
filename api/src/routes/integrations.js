@@ -296,7 +296,7 @@ router.get("/public/csat/:token", (req, res) => {
   const ticket = ticketByCsatToken(req.params.token);
   if (!ticket) return res.status(404).json({ message: "This rating link isn't valid any more." });
   const org = findOrg(ticket.orgId);
-  res.json({ org: { name: org.name, logoUrl: org.logoUrl, iconUrl: org.iconUrl, brandColor: org.brandColor }, code: ticket.code, title: ticket.title, rated: ticket.csat ? ticket.csat.score : null });
+  res.json({ org: { name: org.name, logoUrl: org.logoUrl, iconUrl: org.iconUrl, logoShape: org.logoShape, brandColor: org.brandColor }, code: ticket.code, title: ticket.title, rated: ticket.csat ? ticket.csat.score : null });
 });
 
 router.post("/public/csat/:token", (req, res) => {

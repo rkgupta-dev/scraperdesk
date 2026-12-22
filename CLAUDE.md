@@ -31,7 +31,7 @@ The paths and response shapes deliberately match glacier (backend) and outreach'
 
 ## Multi-tenancy (read this before touching any route)
 
-- Every agent, pipeline, stage and ticket has an `orgId`. Activities are scoped through their ticket. Org settings are `codePrefix`, `utcOffsetMinutes`, `brandColor`, `logoUrl`, `iconUrl`, `defaultDispositions` and a per-org `ticketSeq`.
+- Every agent, pipeline, stage and ticket has an `orgId`. Activities are scoped through their ticket. Org settings are `codePrefix`, `utcOffsetMinutes`, `brandColor`, `logoUrl`, `iconUrl`, `logoShape`, `defaultDispositions` and a per-org `ticketSeq`.
 - `auth.requireAuth` sets `req.agent` and `req.org`. For `AGENT` and `ADMIN`, `req.org` is the agent's own org. For `SUPER_ADMIN` (orgId null), it's the org named in the `X-Org-Id` header, or null. Org-scoped routers add `requireOrg`. `requireAdmin` also lets `SUPER_ADMIN` through.
 - **Every query must be org-scoped.** Use the helpers in `model.js` (`orgTickets`, `orgAgents`, `orgPipelines`, `findTicket(orgId, code)`, `findPipeline(orgId, …)`, `findStage(orgId, id)`, `findOrgAgent`). Don't use bare `db().tickets.find(...)` from a route. `findAgent` is global on purpose, so activity logs can name a super admin.
 - SR codes are `org.codePrefix` plus a per-org counter (`nextTicketCode`). They're unique only within an org, which is why `findTicket` takes an orgId.

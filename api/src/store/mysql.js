@@ -21,7 +21,7 @@ const TABLES = {
       ["reopenDays", "int"], ["botCountsAsFirstResponse", "bool"], ["businessHoursId", "int"], ["plan", "json"],
       ["awayAfterMinutes", "int"], ["slackWebhookUrl", "text"], ["notifyByEmail", "bool"], ["retentionMonths", "int"],
       ["customerNotifications", "json"], ["csatEnabled", "bool"], ["ai", "json"], ["scraperai", "json"], ["webhooks", "json"],
-      ["iconUrl", "text"],
+      ["iconUrl", "text"], ["logoShape", "str"],
     ],
     indexes: ["slug"],
   },

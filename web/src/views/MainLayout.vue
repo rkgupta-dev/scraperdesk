@@ -883,6 +883,7 @@ export default {
 .rail-logo img {
   width: 30px;
   height: 30px;
+  border-radius: calc(var(--sr-logo-corner, 0) * 30px);
   object-fit: contain;
 }
 .rail-areas {
@@ -1136,6 +1137,7 @@ export default {
   height: 28px;
   object-fit: contain;
   object-position: left center;
+  border-radius: calc(var(--sr-logo-corner, 0) * 28px);
 }
 .org-pill .org-logo {
   height: 24px;
@@ -1144,7 +1146,6 @@ export default {
 :root[data-theme="dark"] .org-logo {
   padding: 3px 6px;
   background: #ffffff;
-  border-radius: var(--sr-radius-sm);
 }
 .org-line .org-name {
   font-size: var(--sr-text-sm);

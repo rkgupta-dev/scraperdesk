@@ -97,6 +97,7 @@ export default {
 }
 .rate-logo {
   max-height: 40px;
+  border-radius: calc(var(--sr-logo-corner, 0) * 40px);
   margin-bottom: var(--sr-space-3);
 }
 .rate-title {

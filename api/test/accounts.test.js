@@ -118,3 +118,9 @@ test("an org's icon is saved, shown and validated", async () => {
   assert.strictEqual((await h.call("PATCH", "/orgs/current", { token: demo, body: { iconUrl: "javascript:x" } })).status, 400);
   assert.strictEqual((await h.call("PATCH", "/orgs/current", { token: demo, body: { iconUrl: "" } })).body.iconUrl, null);
 });
+
+test("logo corners: rounded by default, saved, validated", async () => {
+  assert.strictEqual((await h.call("GET", "/orgs/current", { token: demo })).body.logoShape, "rounded");
+  assert.strictEqual((await h.call("PATCH", "/orgs/current", { token: demo, body: { logoShape: "circle" } })).body.logoShape, "circle");
+  assert.strictEqual((await h.call("PATCH", "/orgs/current", { token: demo, body: { logoShape: "star" } })).status, 400);
+});
