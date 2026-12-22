@@ -32,7 +32,7 @@
         </b-form-group>
       </b-col>
       <b-col md="8">
-        <b-form-group label="Logo URL" label-size="sm" description="Optional. An https link to a small image.">
+        <b-form-group label="Logo URL" label-size="sm" description="Optional. An https link to a small square image; also the browser tab icon.">
           <b-form-input :value="value.logoUrl" size="sm" type="url" placeholder="https://…" @input="set('logoUrl', $event)"></b-form-input>
         </b-form-group>
       </b-col>

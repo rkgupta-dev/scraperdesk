@@ -5,6 +5,7 @@ import Vue from "vue";
 import Vuex from "vuex";
 import { HTTP } from "@/services/axios";
 import { setUtcOffset } from "@/services/srTickets";
+import { applyTabBranding } from "@/services/branding";
 import { BRAND_VARS, brandPalette } from "@/services/color";
 
 Vue.use(Vuex);
@@ -34,7 +35,7 @@ const storage = {
   },
 };
 
-// Brand colour, page title and timezone follow the org.
+// Brand colour, tab title, favicon and timezone follow the org.
 function applyOrg(org) {
   const accent =
     org && /^#[0-9a-f]{6}$/i.test(org.brandColor) && !DEFAULT_ACCENTS.includes(org.brandColor.toLowerCase())
@@ -46,7 +47,7 @@ function applyOrg(org) {
     Object.entries(brandPalette(accent)).forEach(([name, value]) =>
       root.setProperty(name, value),
     );
-  document.title = org ? `${org.name} · scraperDesk` : "scraperDesk · Ticketing System Management";
+  applyTabBranding(org);
   setUtcOffset(org ? org.utcOffsetMinutes : 330);
 }
 
@@ -130,29 +131,41 @@ export default new Vuex.Store({
           commit("END_SESSION");
       }
     },
-    async authRequest({ commit }, { employeeId, password, org }) {
-      const body = { employeeId, password };
-      if (org) body.org = org;
-      const { data } = await HTTP.post("/profile/agent/v2/login", body, {
-        suppressErrorToast: true,
-      });
+    // Every sign-in answers { userData } or, when it opens several
+    // organizations, { choose, selectionToken, accounts }. → the user, or that choice.
+    openSession({ commit }, data) {
+      if (data.choose) return data;
       const user = data.userData;
       commit("UPDATE_TOKEN", user.token);
       commit("UPDATE_LOGIN", user);
-      // A super admin who signed in through an org's login starts in that org.
-      if (user.role === "SUPER_ADMIN")
-        commit("SET_ACTIVE_ORG", user.org ? user.org.id : null);
+      // A super admin who signed in through an org's login starts in that org; nobody else sends one.
+      commit("SET_ACTIVE_ORG", user.role === "SUPER_ADMIN" && user.org ? user.org.id : null);
       commit("UPDATE_ORG", user.org);
       return user;
     },
+    async authRequest({ dispatch }, { employeeId, password, org }) {
+      const body = { employeeId, password };
+      if (org) body.org = org;
+      const { data } = await HTTP.post("/profile/agent/v2/login", body, { suppressErrorToast: true });
+      return dispatch("openSession", data);
+    },
+    async googleRequest({ dispatch }, credential) {
+      const { data } = await HTTP.post("/auth/google", { credential }, { suppressErrorToast: true });
+      return dispatch("openSession", data);
+    },
+    async selectAccount({ dispatch }, { selectionToken, agentId }) {
+      const { data } = await HTTP.post("/auth/select", { selectionToken, agentId }, { suppressErrorToast: true });
+      return dispatch("openSession", data);
+    },
+    // Another organization of the same person. Callers reload the app (as for switchOrg).
+    async switchAccount({ dispatch }, agentId) {
+      const { data } = await HTTP.post("/auth/switch", { agentId });
+      return dispatch("openSession", data);
+    },
     // One login from scraperAI (A1): the same session as a password sign-in.
-    async ssoRequest({ commit }, token) {
+    async ssoRequest({ dispatch }, token) {
       const { data } = await HTTP.post("/auth/scraperai", { token }, { suppressErrorToast: true });
-      const user = data.userData;
-      commit("UPDATE_TOKEN", user.token);
-      commit("UPDATE_LOGIN", user);
-      commit("UPDATE_ORG", user.org);
-      return user;
+      return dispatch("openSession", data);
     },
     // Super admin: switch org. Callers reload the app so no cached data from
     // the previous org survives.

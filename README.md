@@ -162,7 +162,11 @@ Give each client a login link: `http://<host>/login?org=<login code>`.
   and reports, a brand colour and logo, and optional default dispositions for
   new funnels. Agents, funnels and SRs all belong to one org and never see
   another org's data. Each agent signs in with an email or username (the API's
-  `employeeId`), unique across every org, so the login page doesn't ask for an org.
+  `employeeId`).
+- **One person, several organizations.** The same email can be an agent in several orgs
+  (its own role, seat and status in each); a username is unique across all of them. A
+  password opens the orgs it belongs to; Google sign-in opens every org with that verified
+  email. With several, the login page asks which one, and the sidebar switches between them.
 - **Roles**: `AGENT` and `ADMIN` belong to one org. `SUPER_ADMIN` has no org:
   it creates and edits orgs, and works inside one at a time by sending
   `X-Org-Id: <org id>` (the web app's org switcher). Super admins can't be
@@ -239,7 +243,12 @@ Errors are `{ message }`. The paths match what outreach's `src/services/crmTicke
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/profile/agent/v2/login` | `{ employeeId, password, org? }` → `{ userData: { ...agent, org, token } }`. `employeeId` is the agent's login (email or username); `org` (login code) can be left out, logins are unique across orgs |
+| POST | `/profile/agent/v2/login` | `{ employeeId, password, org? }` → `{ userData: { ...agent, org, token } }`. `employeeId` is the agent's login (email or username); `org` (login code) can be left out. When the password opens several orgs: `{ choose: true, selectionToken, accounts }` instead |
+| GET | `/auth/config` | no auth: `{ googleClientId }` (`null`: Google sign-in is off) |
+| POST | `/auth/google` | `{ credential }` (Google ID token) → the login response, or `{ choose, … }`. The email must already be an agent |
+| POST | `/auth/select` | `{ selectionToken, agentId }` (within 5 minutes) → the login response |
+| GET | `/auth/accounts` | the accounts this sign-in can switch between |
+| POST | `/auth/switch` | `{ agentId }` → the login response for that account |
 | GET | `/outreach/user/loggedin/info` | the logged-in agent, with `org` |
 | GET | `/orgs/public/:slug` | no auth: `{ name, slug, brandColor, logoUrl }` for the login page |
 | GET / PATCH | `/orgs/current` | the current org's settings; PATCH is admin: `name, codePrefix, utcOffsetMinutes, brandColor, logoUrl, defaultDispositions` (`null` resets) |
@@ -307,6 +316,8 @@ Errors are `{ message }`. The paths match what outreach's `src/services/crmTicke
   address, for links in alerts and the rating link), `PUBLIC_API_URL` (the API's public
   address, for attachment links sent to customers), `SCRAPERAI_SSO_SECRET` (one login
   from scraperAI) and `UPLOAD_DIR` (attachments; default `data/uploads`).
+- Google sign-in: `GOOGLE_CLIENT_ID` on the API, an OAuth web client whose Authorized
+  JavaScript origins list the web app. Unset, the button is hidden.
 - `web/.env.example`: `VUE_APP_API_URL`. When unset, the app uses
   `http://localhost:3002/api` on localhost and same-origin `/api` everywhere else.
 

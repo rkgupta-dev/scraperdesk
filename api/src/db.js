@@ -123,6 +123,7 @@ function migrateHelpdesk(d) {
   d.orgs.forEach((o) => Object.entries(HELPDESK_DEFAULTS).forEach(([k, v]) => set(o, k, JSON.parse(JSON.stringify(v)))));
   d.agents.forEach((a) => {
     set(a, "identityId", null);
+    set(a, "googleSub", null);
     set(a, "roleId", null);
     set(a, "presence", "offline");
     set(a, "capacity", null);

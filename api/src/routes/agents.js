@@ -3,15 +3,19 @@
 //   GET  /outreach/user/loggedin/info
 //   GET  /outreach/agents          → { agents } (this org's, inactive included; status 0/1)
 //
-// Logins (`employeeId`: an email or a username) are unique across all orgs,
-// so the org's slug the login also takes (for compatibility) can be left out.
+// Logins (`employeeId`): an email can be in several orgs (one agent row each),
+// a username is unique across all of them. When a sign-in opens several orgs
+// the login answers { choose, selectionToken, accounts } (routes/accounts.js),
+// unless the org's slug was sent.
 const express = require("express");
 const { db, save, nextId, now } = require("../db");
-const { hashPassword, verifyPassword, signToken, publicAgent, requireAuth, requireOrg, requireAdmin } = require("../auth");
+const { hashPassword, verifyPassword, publicAgent, requireAuth, requireOrg, requireAdmin } = require("../auth");
 const { findOrg, publicOrg, orgAgents, findOrgAgent, isActive } = require("../model");
 const rbac = require("../services/rbac");
 const { releaseAgentTickets } = require("../services/desk");
 const { audit } = require("../services/audit");
+const accounts = require("../services/accounts");
+const google = require("../services/google");
 
 const router = express.Router();
 const ROLES = ["ADMIN", "AGENT"];
@@ -19,7 +23,6 @@ const ROLES = ["ADMIN", "AGENT"];
 router.post("/profile/agent/v2/login", (req, res) => {
   const { employeeId, password, org: orgKey } = req.body || {};
   const empId = String(employeeId || "").trim().toLowerCase();
-  const invalid = () => res.status(401).json({ message: "That email/username and password don't match." });
 
   let org = null;
   let candidates = db().agents.filter((a) => a.employeeId.toLowerCase() === empId);
@@ -29,20 +32,19 @@ router.post("/profile/agent/v2/login", (req, res) => {
     // Super admins can sign in through any org's login.
     candidates = candidates.filter((a) => a.orgId === org.id || a.role === "SUPER_ADMIN");
   }
-  if (candidates.length > 1) return res.status(401).json({ message: "Enter your organization to sign in." });
-  const agent = candidates[0];
-  if (!agent || !password || !verifyPassword(password, agent.passwordHash)) return invalid();
-  if (agent.status !== 1) return res.status(401).json({ message: "Account is inactive." });
-  if (agent.role !== "SUPER_ADMIN") {
-    org = findOrg(agent.orgId);
-    if (!org || !org.active) return res.status(401).json({ message: "Your organization is inactive." });
-    // Signing in puts the agent online (A4), unless they chose offline in this session's app.
-    agent.presence = "online";
-    agent.presenceAuto = false;
-    agent.lastSeenAt = new Date().toISOString();
-    save();
+  // The same email can be in several orgs: a password opens the ones it belongs to.
+  const matching = password ? candidates.filter((a) => verifyPassword(password, a.passwordHash)) : [];
+  if (!matching.length) return res.status(401).json({ message: "That email/username and password don't match." });
+  const list = matching.filter(accounts.usable);
+  if (!list.length) {
+    const inactive = matching.every((a) => a.status !== 1);
+    return res.status(401).json({ message: inactive ? "Account is inactive." : "Your organization is inactive." });
   }
-  res.json({ userData: { ...publicAgent(agent), org: publicOrg(org), token: signToken(agent) } });
+  const proof = { alts: list.map((a) => a.id) };
+  if (list.length > 1) return res.json(accounts.chooseResponse(list, proof));
+  const body = accounts.openSession(list[0], proof, org);
+  save();
+  res.json(body);
 });
 
 router.get("/outreach/user/loggedin/info", requireAuth, (req, res) => {
@@ -121,16 +123,21 @@ function applyTeams(orgId, agentId, teamIds) {
     });
 }
 
+// A new account needs a password, unless its login is an email that can sign in with Google.
+function newPasswordError(login, password) {
+  if (!password && google.isConfigured() && accounts.isEmail(login)) return null;
+  return !password || String(password).length < 6 ? "Password needs at least 6 characters." : null;
+}
+
 router.post("/outreach/agents", requireUserManage, (req, res) => {
   const { name, employeeId, password, role = "AGENT", email = null, mobile = null } = req.body || {};
   if (!name || !String(name).trim()) return res.status(400).json({ message: "Name is required." });
   const empId = String(employeeId || "").trim();
   if (!empId) return res.status(400).json({ message: "An email or username to sign in with is required." });
-  if (!password || String(password).length < 6) return res.status(400).json({ message: "Password needs at least 6 characters." });
+  const passwordError = newPasswordError(empId, password);
+  if (passwordError) return res.status(400).json({ message: passwordError });
   if (!ROLES.includes(role)) return res.status(400).json({ message: `Role must be one of ${ROLES.join(", ")}.` });
-  // Unique across every org: the login page doesn't ask for one.
-  const taken = db().agents.some((a) => a.employeeId.toLowerCase() === empId.toLowerCase());
-  if (taken) return res.status(409).json({ message: `${empId} is already used by another account.` });
+  if (accounts.loginTaken(empId, req.org.id)) return res.status(409).json({ message: `${empId} is already used by another account.` });
   const extra = helpdeskFields(req, req.body || {}, null);
   if (extra.error) return res.status(400).json({ message: extra.error });
   const seat = rbac.seatError(req.org, extra.values.seatType || "full");
@@ -146,9 +153,10 @@ router.post("/outreach/agents", requireUserManage, (req, res) => {
     mobile,
     role,
     status: 1,
-    passwordHash: hashPassword(password),
+    passwordHash: password ? hashPassword(password) : null,
     createdAt: now(),
     identityId: null,
+    googleSub: null,
     roleId: null,
     presence: "offline",
     capacity: null,
@@ -209,7 +217,12 @@ router.patch("/outreach/agents/:id", requireUserManage, (req, res) => {
     if (String(password).length < 6) return res.status(400).json({ message: "Password needs at least 6 characters." });
     agent.passwordHash = hashPassword(password);
   }
-  if (email !== undefined) agent.email = email || null;
+  if (email !== undefined) {
+    const before = accounts.signInEmail(agent);
+    agent.email = email || null;
+    // The old email's Google account no longer opens this agent.
+    if (accounts.signInEmail(agent) !== before) agent.googleSub = null;
+  }
   if (mobile !== undefined) agent.mobile = mobile || null;
   audit(req, "agent.updated", agent.employeeId, { fields: Object.keys(req.body || {}).filter((k) => k !== "password") });
   save();
@@ -217,3 +230,4 @@ router.patch("/outreach/agents/:id", requireUserManage, (req, res) => {
 });
 
 module.exports = router;
+module.exports.newPasswordError = newPasswordError;

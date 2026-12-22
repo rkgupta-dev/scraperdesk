@@ -43,6 +43,7 @@
 </template>
 
 <script>
+import { applyTabBranding } from "@/services/branding";
 import { srApi, errorMessage } from "@/services/srTickets";
 
 export default {
@@ -55,7 +56,7 @@ export default {
     try {
       const { data } = await srApi.csat(this.token);
       this.info = data;
-      document.title = `Rate ${data.org.name}`;
+      applyTabBranding(data.org, `Rate ${data.org.name}`);
       const preset = Number(this.$route.query.score);
       if (preset >= 1 && preset <= 5) this.score = preset;
     } catch (e) {

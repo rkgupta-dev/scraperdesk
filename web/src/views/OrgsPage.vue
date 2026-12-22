@@ -49,7 +49,7 @@
               </b-form-group>
             </b-col>
             <b-col md="4">
-              <b-form-group label="Password" label-size="sm" description="At least 6 characters.">
+              <b-form-group label="Password" label-size="sm" :description="canSkipPassword ? 'At least 6 characters, or blank for Google sign-in.' : 'At least 6 characters.'">
                 <b-form-input v-model="admin.password" size="sm" type="password" autocomplete="new-password"></b-form-input>
               </b-form-group>
             </b-col>
@@ -80,6 +80,7 @@ export default {
       formOpen: false,
       form: {},
       admin: {},
+      google: false,
       fields: [
         { key: "name", label: "Organization" },
         { key: "slug", label: "Login code" },
@@ -96,14 +97,18 @@ export default {
     org() {
       return this.$store.getters.org;
     },
+    canSkipPassword() {
+      return this.google && (this.admin.employeeId || "").includes("@");
+    },
     formValid() {
       if (!this.form.name || !this.form.codePrefix) return false;
       if (this.form.id) return true;
-      return !!this.admin.name && !!this.admin.employeeId && (this.admin.password || "").length >= 6;
+      return !!this.admin.name && !!this.admin.employeeId && ((this.admin.password || "").length >= 6 || (this.canSkipPassword && !this.admin.password));
     },
   },
   created() {
     this.load();
+    srApi.authConfig().then(({ data }) => (this.google = !!data.googleClientId)).catch(() => {});
   },
   methods: {
     formatUtcOffset,

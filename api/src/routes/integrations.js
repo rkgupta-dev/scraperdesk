@@ -230,6 +230,7 @@ router.post("/integrations/email/:org/:key", (req, res) => {
 // agent is the one linked to that identity, else the one whose login is that
 // email (now linked), else a new agent if a seat is free (a seat = a user with desk access).
 
+const { loginTaken } = require("../services/accounts");
 const SSO_SECRET = process.env.SCRAPERAI_SSO_SECRET;
 
 router.post("/auth/scraperai", (req, res) => {
@@ -254,7 +255,7 @@ router.post("/auth/scraperai", (req, res) => {
     const seat = rbac.seatError(org, "full");
     if (seat) return res.status(403).json({ message: seat });
     const login = email || `scraperai-${sub}`;
-    if (db().agents.some((a) => a.employeeId.toLowerCase() === login)) return res.status(409).json({ message: `${login} is already used by another desk account.` });
+    if (loginTaken(login, org.id)) return res.status(409).json({ message: `${login} is already used by another desk account.` });
     agent = {
       id: nextId("agents"),
       orgId: org.id,
@@ -268,6 +269,7 @@ router.post("/auth/scraperai", (req, res) => {
       passwordHash: hashPassword(crypto.randomBytes(24).toString("hex")),
       createdAt: now(),
       identityId: sub,
+      googleSub: null,
       roleId: null,
       presence: "online",
       capacity: null,

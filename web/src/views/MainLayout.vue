@@ -125,6 +125,29 @@
           <b-dropdown-divider></b-dropdown-divider>
           <b-dropdown-item to="/dashboard/orgs"><app-icon name="building-2" :size="16"></app-icon>Manage organizations</b-dropdown-item>
         </b-dropdown>
+        <!-- Someone in several organizations moves between them here -->
+        <b-dropdown
+          v-else-if="org && accounts.length > 1"
+          variant="link"
+          no-caret
+          block
+          class="org-switch"
+          toggle-class="org-pill"
+          menu-class="org-menu"
+          @show="loadAccounts"
+        >
+          <template #button-content>
+            <span class="org-dot" :style="{ background: org.brandColor }" aria-hidden="true"></span>
+            <span class="org-name">{{ org.name }}</span>
+            <app-icon name="chevrons-up-down" :size="16" class="org-chevron"></app-icon>
+            <span class="sr-visually-hidden">, switch organization</span>
+          </template>
+          <b-dropdown-header>Switch organization</b-dropdown-header>
+          <b-dropdown-item v-for="a in accounts" :key="a.agentId" :active="a.current" @click="switchAccount(a)">
+            <span class="org-dot" :style="{ background: a.brandColor || 'var(--sr-gray-400)' }" aria-hidden="true"></span>
+            <span class="text-truncate">{{ a.orgName }}</span>
+          </b-dropdown-item>
+        </b-dropdown>
         <div v-else-if="org" class="org-line">
           <span class="org-dot" :style="{ background: org.brandColor }" aria-hidden="true"></span>
           <span class="org-name">{{ org.name }}</span>
@@ -371,6 +394,8 @@ export default {
       searchOpen: false,
       followUps: followUpState,
       orgs: [],
+      // This person's organizations (one agent account in each)
+      accounts: [],
       collapsed: prefs.collapsed === true,
       // Drawer only: the area picked in its switcher (else the page's)
       pickedAreaId: null,
@@ -604,6 +629,7 @@ export default {
   },
   created() {
     this.refresh();
+    this.loadAccounts();
     if (this.org) {
       loadDesk().catch(() => {});
       this.loadViews();
@@ -673,6 +699,24 @@ export default {
     openArea(area) {
       const first = area.sections[0] && area.sections[0].items[0];
       if (first) this.$router.push(first.to).catch(() => {});
+    },
+    async loadAccounts() {
+      if (this.isSuperAdmin) return; // has its own switcher
+      try {
+        const { data } = await srApi.accounts();
+        this.accounts = asArray(data, "accounts");
+      } catch (e) {
+        // no switcher, then
+      }
+    },
+    async switchAccount(account) {
+      if (account.current) return;
+      try {
+        await this.$store.dispatch("switchAccount", account.agentId);
+        window.location.assign("/dashboard");
+      } catch (e) {
+        // toasted
+      }
     },
     async loadOrgs() {
       try {

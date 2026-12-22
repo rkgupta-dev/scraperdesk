@@ -19,6 +19,7 @@ app.get("/api/health", (req, res) => {
   res.json({ ok: !s.failures, storage: s.kind, ...(s.failures ? { writeFailures: s.failures } : {}) });
 });
 app.use("/api", require("./routes/integrations"));
+app.use("/api", require("./routes/accounts"));
 app.use("/api", require("./routes/orgs"));
 app.use("/api", require("./routes/agents"));
 app.use("/api", require("./routes/pipelines"));

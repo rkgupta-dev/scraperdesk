@@ -83,6 +83,13 @@ export const srApi = {
   deleteStage(id) {
     return HTTP.delete(`/crm/stages/${id}`);
   },
+  // Sign-in: Google's client id, and this person's other organizations
+  authConfig() {
+    return HTTP.get("/auth/config", { suppressErrorToast: true });
+  },
+  accounts() {
+    return HTTP.get("/auth/accounts", { suppressErrorToast: true });
+  },
   // Organizations
   publicOrg(slug) {
     return HTTP.get(`/orgs/public/${enc(slug)}`, { suppressErrorToast: true });

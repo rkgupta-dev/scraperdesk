@@ -33,8 +33,12 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(actual, expected);
 }
 
-function signToken(agent) {
-  return jwt.sign({ id: agent.id, role: agent.role }, SECRET, { expiresIn: EXPIRES_IN });
+// `proof` is what the sign-in proved, for switching org (services/accounts.js).
+function signToken(agent, { alts, google } = {}) {
+  const claims = { id: agent.id, role: agent.role };
+  if (google) claims.google = google;
+  else if (alts && alts.length > 1) claims.alts = alts;
+  return jwt.sign(claims, SECRET, { expiresIn: EXPIRES_IN });
 }
 
 // What the API ever sends about an agent (never the password hash).
@@ -42,7 +46,7 @@ function publicAgent(agent) {
   if (!agent) return null;
   const { id, orgId, name, employeeId, email, mobile, role, status, createdAt } = agent;
   const { roleId = null, seatType = "full", presence = "offline", capacity = null, skills = [], identityId = null, lastSeenAt = null } = agent;
-  return { id, orgId, name, employeeId, email, mobile, role, status, createdAt, roleId, seatType, presence, capacity, skills, scraperaiLinked: !!identityId, lastSeenAt };
+  return { id, orgId, name, employeeId, email, mobile, role, status, createdAt, roleId, seatType, presence, capacity, skills, scraperaiLinked: !!identityId, googleLinked: !!agent.googleSub, hasPassword: !!agent.passwordHash, lastSeenAt };
 }
 
 // ---- API clients ---------------------------------------------------------------
@@ -160,6 +164,7 @@ function requireAuth(req, res, next) {
   }
   req.agent = agent;
   req.org = org;
+  req.proof = { alts: payload.alts, google: payload.google };
   seen(agent);
   next();
 }
@@ -199,6 +204,7 @@ function requireSuperAdmin(req, res, next) {
 }
 
 module.exports = {
+  SECRET,
   SCOPES,
   SCOPE_KEYS,
   generateApiKey,

@@ -30,7 +30,7 @@ const TABLES = {
       ["orgId", "int"], ["name", "text"], ["employeeId", "str"], ["email", "text"], ["mobile", "str"], ["role", "str"],
       ["status", "int"], ["passwordHash", "text"], ["createdAt", "date"],
       ["identityId", "str"], ["roleId", "int"], ["presence", "str"], ["capacity", "int"], ["skills", "json"], ["seatType", "str"],
-      ["lastSeenAt", "date"],
+      ["lastSeenAt", "date"], ["googleSub", "str"],
     ],
     indexes: ["orgId", "employeeId", "identityId"],
   },

@@ -107,7 +107,7 @@
         <b-form-group v-if="teams.length" label="Teams" label-size="sm">
           <b-form-checkbox-group v-model="form.teamIds" :options="teams.map((t) => ({ value: t.id, text: t.name }))"></b-form-checkbox-group>
         </b-form-group>
-        <b-form-group :label="form.id ? 'New password (leave blank to keep)' : 'Password'" label-size="sm" description="At least 6 characters.">
+        <b-form-group :label="form.id ? 'New password (leave blank to keep)' : 'Password'" label-size="sm" :description="canSkipPassword ? 'At least 6 characters, or leave blank: they sign in with Google.' : 'At least 6 characters.'">
           <b-form-input v-model="form.password" size="sm" type="password" autocomplete="new-password"></b-form-input>
         </b-form-group>
         <button type="submit" class="d-none"></button>
@@ -129,6 +129,7 @@ export default {
       saving: false,
       formOpen: false,
       form: {},
+      google: false,
       roles: [],
       teams: [],
       seats: null,
@@ -159,15 +160,20 @@ export default {
     roleOptions() {
       return this.roles.filter((r) => r.system !== "light").map((r) => ({ value: r.id, text: r.name }));
     },
+    // A new agent whose login is an email can sign in with Google alone.
+    canSkipPassword() {
+      return this.google && !this.form.id && (this.form.employeeId || "").includes("@");
+    },
     formValid() {
       const f = this.form;
       if (!f.name || !f.employeeId) return false;
-      if (!f.id) return (f.password || "").length >= 6;
+      if (!f.id && !this.canSkipPassword) return (f.password || "").length >= 6;
       return !f.password || f.password.length >= 6;
     },
   },
   created() {
     this.load();
+    srApi.authConfig().then(({ data }) => (this.google = !!data.googleClientId)).catch(() => {});
     loadDesk()
       .then(() => {
         if (!this.canManage && !can("role:manage")) return;

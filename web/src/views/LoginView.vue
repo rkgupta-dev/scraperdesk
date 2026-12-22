@@ -17,10 +17,24 @@
 
     <main class="login-main">
       <p class="login-tagline">Ticketing System Management</p>
-      <h1 class="headline">Welcome back</h1>
-      <p class="lede">Sign in with your work email or username.</p>
+      <h1 class="headline">{{ choice ? "Choose an organization" : "Welcome back" }}</h1>
+      <p class="lede">{{ choice ? "You can switch to the others at any time." : "Sign in with your work email or username." }}</p>
 
-      <b-form class="glass" @submit.prevent="login">
+      <div v-if="choice" class="glass">
+        <button v-for="a in choice.accounts" :key="a.agentId" type="button" class="account" :disabled="loading" @click="pick(a)">
+          <img v-if="a.logoUrl" :src="a.logoUrl" alt="" class="account-logo" />
+          <span v-else class="account-logo account-initial" aria-hidden="true">{{ a.orgName.charAt(0).toUpperCase() }}</span>
+          <span class="account-text">
+            <span class="account-name">{{ a.orgName }}</span>
+            <span class="sr-meta">{{ a.name }} · {{ roleLabel(a.role) }}</span>
+          </span>
+          <app-icon name="arrow-right" :size="16"></app-icon>
+        </button>
+        <b-alert :show="!!error" variant="danger" class="small py-2 mt-3">{{ error }}</b-alert>
+        <b-button variant="link" block class="mt-2" :disabled="loading" @click="startOver">Use another account</b-button>
+      </div>
+
+      <b-form v-show="!choice" class="glass" @submit.prevent="login">
         <b-form-group label="Email or username" label-for="login-id">
           <b-form-input
             id="login-id"
@@ -48,6 +62,10 @@
           <b-spinner v-if="loading" small class="mr-1"></b-spinner>
           <template v-else>Sign in<app-icon name="arrow-right" :size="16"></app-icon></template>
         </b-button>
+        <div v-show="google">
+          <div class="or"><span>or</span></div>
+          <div ref="google" class="google"></div>
+        </div>
       </b-form>
     </main>
 
@@ -56,13 +74,14 @@
 </template>
 
 <script>
-import { errorMessage } from "@/services/srTickets";
+import { srApi, errorMessage } from "@/services/srTickets";
+import { renderGoogleButton } from "@/services/googleSignIn";
 import logo from "@/assets/brand/logo.png";
 
 export default {
   name: "LoginView",
   data() {
-    return { logo, employeeId: "", password: "", loading: false, error: "" };
+    return { logo, employeeId: "", password: "", loading: false, error: "", google: false, choice: null };
   },
   computed: {
     year() {
@@ -84,34 +103,60 @@ export default {
       this.loading = false;
     }
   },
+  mounted() {
+    this.setUpGoogle();
+  },
   methods: {
+    async setUpGoogle() {
+      try {
+        const { data } = await srApi.authConfig();
+        if (!data.googleClientId || !this.$refs.google) return;
+        this.google = true;
+        await this.$nextTick();
+        await renderGoogleButton(this.$refs.google, data.googleClientId, this.googleLogin);
+      } catch (e) {
+        this.google = false; // passwords still work
+      }
+    },
     goOn() {
       const redirect = this.$route.query.redirect;
+      // A super admin with no org is redirected to /orgs by the guard; that rejection isn't an error.
       this.$router.replace(typeof redirect === "string" && redirect.startsWith("/dashboard") ? redirect : "/dashboard").catch(() => {});
     },
-    // No organization field: logins (the API's employeeId) are unique across orgs, so the API finds the org.
-    async login() {
+    // Runs a sign-in; one that opens several organizations asks which first.
+    async signIn(action, payload) {
+      if (this.loading) return;
       this.loading = true;
       this.error = "";
       try {
-        await this.$store.dispatch("authRequest", {
-          employeeId: this.employeeId,
-          password: this.password,
-        });
-        const redirect = this.$route.query.redirect;
-        // A super admin with no org is redirected to /orgs by the guard; that rejection isn't an error.
-        this.$router
-          .replace(
-            typeof redirect === "string" && redirect.startsWith("/dashboard")
-              ? redirect
-              : "/dashboard",
-          )
-          .catch(() => {});
+        const result = await this.$store.dispatch(action, payload);
+        if (result.choose) this.choice = result;
+        else this.goOn();
       } catch (error) {
         this.error = errorMessage(error, "Couldn't reach the server.");
+        // The choice expired: start again.
+        if (action === "selectAccount" && error.response && error.response.status === 401) this.choice = null;
       } finally {
         this.loading = false;
       }
+    },
+    // No organization field: the API finds the organizations this login opens.
+    login() {
+      return this.signIn("authRequest", { employeeId: this.employeeId, password: this.password });
+    },
+    googleLogin(credential) {
+      return this.signIn("googleRequest", credential);
+    },
+    pick(account) {
+      return this.signIn("selectAccount", { selectionToken: this.choice.selectionToken, agentId: account.agentId });
+    },
+    startOver() {
+      this.choice = null;
+      this.password = "";
+      this.error = "";
+    },
+    roleLabel(role) {
+      return { SUPER_ADMIN: "Super admin", ADMIN: "Admin" }[role] || "Agent";
     },
   },
 };
@@ -247,6 +292,72 @@ export default {
   min-height: 46px;
   margin-top: 8px;
   font-size: 15px;
+}
+
+.or {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 18px 0;
+  font-size: var(--sr-text-sm);
+  color: var(--sr-text-muted);
+}
+.or::before,
+.or::after {
+  flex: 1;
+  height: 1px;
+  content: "";
+  background: var(--sr-border-strong);
+}
+.google {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+.account {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--sr-text);
+  background: var(--sr-surface);
+  border: 1px solid var(--sr-border-strong);
+  border-radius: var(--sr-radius-lg);
+}
+.account + .account {
+  margin-top: 8px;
+}
+.account:hover:not(:disabled),
+.account:focus-visible {
+  border-color: var(--sr-primary);
+}
+.account-logo {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border-radius: 50%;
+}
+.account-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  background: var(--sr-gray-100);
+}
+.account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.account-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .login-foot {

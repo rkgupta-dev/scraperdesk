@@ -22,6 +22,8 @@ const {
   makeStage,
 } = require("../model");
 
+const { isEmail, loginTaken } = require("../services/accounts");
+
 const router = express.Router();
 
 // Everything an admin can see and edit about an org.
@@ -136,9 +138,10 @@ router.post("/orgs", (req, res) => {
   if (!String(admin.name || "").trim()) return res.status(400).json({ message: "The first admin needs a name." });
   const empId = String(admin.employeeId || "").trim();
   if (!empId) return res.status(400).json({ message: "The first admin needs an email or username to sign in with." });
-  if (String(admin.password || "").length < 6) return res.status(400).json({ message: "Admin password needs at least 6 characters." });
-  // Unique across every org: the login page doesn't ask for one.
-  if (db().agents.some((a) => a.employeeId.toLowerCase() === empId.toLowerCase())) {
+  const passwordError = require("./agents").newPasswordError(empId, admin.password);
+  if (passwordError) return res.status(400).json({ message: `Admin: ${passwordError}` });
+  // An email may already be in other orgs; a username can't.
+  if (loginTaken(empId)) {
     return res.status(409).json({ message: `${empId} is already used by another account.` });
   }
 
@@ -165,13 +168,14 @@ router.post("/orgs", (req, res) => {
     orgId: org.id,
     name: String(admin.name).trim(),
     employeeId: empId,
-    email: admin.email || null,
+    email: admin.email || (isEmail(empId) ? empId : null),
     mobile: admin.mobile || null,
     role: "ADMIN",
     status: 1,
-    passwordHash: hashPassword(admin.password),
+    passwordHash: admin.password ? hashPassword(admin.password) : null,
     createdAt: at,
     identityId: null,
+    googleSub: null,
     roleId: null,
     presence: "offline",
     capacity: null,
