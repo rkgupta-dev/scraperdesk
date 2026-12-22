@@ -120,6 +120,7 @@ function migrateHelpdesk(d) {
       changed = true;
     }
   });
+  d.orgs.forEach((o) => set(o, "iconUrl", null));
   d.orgs.forEach((o) => Object.entries(HELPDESK_DEFAULTS).forEach(([k, v]) => set(o, k, JSON.parse(JSON.stringify(v)))));
   d.agents.forEach((a) => {
     set(a, "identityId", null);

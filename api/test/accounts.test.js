@@ -110,3 +110,11 @@ test("a new org's admin can be someone already in another org", async () => {
   assert.strictEqual(org.status, 201, JSON.stringify(org.body));
   assert.strictEqual((await viaGoogle("g-ravi", "ravi@example.com")).body.accounts.length, 2);
 });
+
+test("an org's icon is saved, shown and validated", async () => {
+  const icon = "https://example.com/icon.png";
+  assert.strictEqual((await h.call("PATCH", "/orgs/current", { token: demo, body: { iconUrl: icon } })).body.iconUrl, icon);
+  assert.strictEqual((await h.call("GET", "/orgs/public/demo")).body.iconUrl, icon);
+  assert.strictEqual((await h.call("PATCH", "/orgs/current", { token: demo, body: { iconUrl: "javascript:x" } })).status, 400);
+  assert.strictEqual((await h.call("PATCH", "/orgs/current", { token: demo, body: { iconUrl: "" } })).body.iconUrl, null);
+});

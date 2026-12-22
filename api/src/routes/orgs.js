@@ -71,10 +71,11 @@ function applyOrgInput(org, body, { superAdmin = false } = {}) {
     if (!/^#[0-9a-f]{6}$/i.test(body.brandColor)) return "Brand colour must be a hex like #4176e6.";
     next.brandColor = body.brandColor;
   }
-  if (body.logoUrl !== undefined) {
-    const url = String(body.logoUrl || "").trim();
-    if (url && (!/^https?:\/\//i.test(url) || url.length > 500)) return "Logo URL must be an http(s) link.";
-    next.logoUrl = url || null;
+  for (const [key, label] of [["logoUrl", "Logo"], ["iconUrl", "Icon"]]) {
+    if (body[key] === undefined) continue;
+    const url = String(body[key] || "").trim();
+    if (url && (!/^https?:\/\//i.test(url) || url.length > 500)) return `${label} URL must be an http(s) link.`;
+    next[key] = url || null;
   }
   if (body.defaultDispositions !== undefined) {
     if (body.defaultDispositions === null) {
@@ -101,8 +102,8 @@ router.get("/orgs/public/:slug", (req, res) => {
   if (!org || !org.active || org.slug !== String(req.params.slug).toLowerCase()) {
     return res.status(404).json({ message: "Organization not found." });
   }
-  const { name, slug, brandColor, logoUrl } = org;
-  res.json({ name, slug, brandColor, logoUrl });
+  const { name, slug, brandColor, logoUrl, iconUrl = null } = org;
+  res.json({ name, slug, brandColor, logoUrl, iconUrl });
 });
 
 router.get("/orgs/current", requireAuth, requireOrg, (req, res) => {
@@ -130,7 +131,7 @@ router.get("/orgs", (req, res) => {
   res.json({ orgs });
 });
 
-// { name, slug?, codePrefix?, utcOffsetMinutes?, brandColor?, logoUrl?, admin: { name, employeeId, password } }
+// { name, slug?, codePrefix?, utcOffsetMinutes?, brandColor?, logoUrl?, iconUrl?, admin: { name, employeeId, password } }
 router.post("/orgs", (req, res) => {
   const body = req.body || {};
   if (!String(body.name || "").trim()) return res.status(400).json({ message: "Name is required." });

@@ -32,11 +32,14 @@
         </b-form-group>
       </b-col>
       <b-col md="8">
-        <b-form-group label="Logo URL" label-size="sm" description="Optional. An https link to a small square image; also the browser tab icon.">
+        <b-form-group label="Logo URL" label-size="sm" description="Optional. An https link; a wide logo shows in the sidebar.">
           <b-form-input :value="value.logoUrl" size="sm" type="url" placeholder="https://…" @input="set('logoUrl', $event)"></b-form-input>
         </b-form-group>
       </b-col>
     </b-form-row>
+    <b-form-group label="Icon URL" label-size="sm" description="Optional. An https link to a square image, for the browser tab and the top-left corner. Empty: a square logo, else the organization's initial.">
+      <b-form-input :value="value.iconUrl" size="sm" type="url" placeholder="https://…" @input="set('iconUrl', $event)"></b-form-input>
+    </b-form-group>
     <b-form-checkbox v-if="superAdmin && showActive" :checked="value.active" switch @input="set('active', $event)">
       Active (inactive orgs can't sign in)
     </b-form-checkbox>

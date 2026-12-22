@@ -36,7 +36,7 @@ import OrgForm from "@/components/OrgForm.vue";
 import StageChip from "@/components/StageChip.vue";
 import { srApi } from "@/services/srTickets";
 
-const FIELDS = ["name", "codePrefix", "utcOffsetMinutes", "brandColor", "logoUrl"];
+const FIELDS = ["name", "codePrefix", "utcOffsetMinutes", "brandColor", "logoUrl", "iconUrl"];
 
 export default {
   name: "OrgSettingsPage",
@@ -82,7 +82,7 @@ export default {
       }
     },
     save() {
-      return this.update({ ...this.form, logoUrl: this.form.logoUrl || null }, "Organization saved");
+      return this.update({ ...this.form, logoUrl: this.form.logoUrl || null, iconUrl: this.form.iconUrl || null }, "Organization saved");
     },
     async resetDispositions() {
       const ok = await this.$bvModal.msgBoxConfirm("New funnels will start with the built-in dispositions. Existing funnels don't change.", {

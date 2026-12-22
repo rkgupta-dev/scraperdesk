@@ -22,8 +22,7 @@
 
       <div v-if="choice" class="glass">
         <button v-for="a in choice.accounts" :key="a.agentId" type="button" class="account" :disabled="loading" @click="pick(a)">
-          <img v-if="a.logoUrl" :src="a.logoUrl" alt="" class="account-logo" />
-          <span v-else class="account-logo account-initial" aria-hidden="true">{{ a.orgName.charAt(0).toUpperCase() }}</span>
+          <img :src="a.icon" alt="" class="account-logo" />
           <span class="account-text">
             <span class="account-name">{{ a.orgName }}</span>
             <span class="sr-meta">{{ a.name }} · {{ roleLabel(a.role) }}</span>
@@ -75,6 +74,7 @@
 
 <script>
 import { srApi, errorMessage } from "@/services/srTickets";
+import { initialIcon, resolveBrand } from "@/services/branding";
 import { renderGoogleButton } from "@/services/googleSignIn";
 import logo from "@/assets/brand/logo.png";
 
@@ -130,7 +130,7 @@ export default {
       this.error = "";
       try {
         const result = await this.$store.dispatch(action, payload);
-        if (result.choose) this.choice = result;
+        if (result.choose) this.showChoice(result);
         else this.goOn();
       } catch (error) {
         this.error = errorMessage(error, "Couldn't reach the server.");
@@ -149,6 +149,11 @@ export default {
     },
     pick(account) {
       return this.signIn("selectAccount", { selectionToken: this.choice.selectionToken, agentId: account.agentId });
+    },
+    showChoice(result) {
+      const brand = (a) => ({ ...a, name: a.orgName });
+      this.choice = { ...result, accounts: result.accounts.map((a) => ({ ...a, icon: initialIcon(brand(a)) })) };
+      this.choice.accounts.forEach((a) => resolveBrand(brand(a)).then(({ icon }) => (a.icon = icon)));
     },
     startOver() {
       this.choice = null;
@@ -338,14 +343,7 @@ export default {
   width: 36px;
   height: 36px;
   object-fit: contain;
-  border-radius: 50%;
-}
-.account-initial {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-  background: var(--sr-gray-100);
+  border-radius: var(--sr-radius-sm);
 }
 .account-text {
   display: flex;

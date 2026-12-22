@@ -8,7 +8,7 @@
     <!-- ---- Rail (desktop, sidebar shown): logo, areas, theme, account ---- -->
     <aside v-show="!collapsed" class="rail" aria-label="App">
       <router-link :to="org ? '/dashboard' : '/dashboard/orgs'" class="rail-logo" :aria-label="org ? `${org.name} home` : 'scraperDesk home'">
-        <img v-if="org && org.logoUrl" :src="org.logoUrl" alt="" />
+        <img v-if="org" :src="brand.icon" alt="" />
         <img v-else :src="logoMark" alt="" />
       </router-link>
 
@@ -137,8 +137,9 @@
           @show="loadAccounts"
         >
           <template #button-content>
-            <span class="org-dot" :style="{ background: org.brandColor }" aria-hidden="true"></span>
-            <span class="org-name">{{ org.name }}</span>
+            <img v-if="brand.wideLogo" :src="brand.wideLogo" :alt="org.name" class="org-logo" />
+            <span v-else class="org-dot" :style="{ background: org.brandColor }" aria-hidden="true"></span>
+            <span v-if="!brand.wideLogo" class="org-name">{{ org.name }}</span>
             <app-icon name="chevrons-up-down" :size="16" class="org-chevron"></app-icon>
             <span class="sr-visually-hidden">, switch organization</span>
           </template>
@@ -149,8 +150,11 @@
           </b-dropdown-item>
         </b-dropdown>
         <div v-else-if="org" class="org-line">
-          <span class="org-dot" :style="{ background: org.brandColor }" aria-hidden="true"></span>
-          <span class="org-name">{{ org.name }}</span>
+          <img v-if="brand.wideLogo" :src="brand.wideLogo" :alt="org.name" class="org-logo" />
+          <template v-else>
+            <span class="org-dot" :style="{ background: org.brandColor }" aria-hidden="true"></span>
+            <span class="org-name">{{ org.name }}</span>
+          </template>
         </div>
 
         <nav class="side-nav" :aria-label="shownArea.label">
@@ -319,6 +323,7 @@
 </template>
 
 <script>
+import { brandState } from "@/services/branding";
 import CreateTicketModal from "@/components/CreateTicketModal.vue";
 import GlobalSearch from "@/components/GlobalSearch.vue";
 import IconButton from "@/components/ui/IconButton.vue";
@@ -393,6 +398,7 @@ export default {
       navOpen: false,
       searchOpen: false,
       followUps: followUpState,
+      brand: brandState,
       orgs: [],
       // This person's organizations (one agent account in each)
       accounts: [],
@@ -1123,6 +1129,22 @@ export default {
   white-space: nowrap;
   font-size: var(--sr-text-base);
   font-weight: var(--sr-weight-medium);
+}
+.org-logo {
+  width: auto;
+  max-width: 180px;
+  height: 28px;
+  object-fit: contain;
+  object-position: left center;
+}
+.org-pill .org-logo {
+  height: 24px;
+}
+/* Logos are made for white paper: keep one behind them in dark mode */
+:root[data-theme="dark"] .org-logo {
+  padding: 3px 6px;
+  background: #ffffff;
+  border-radius: var(--sr-radius-sm);
 }
 .org-line .org-name {
   font-size: var(--sr-text-sm);
