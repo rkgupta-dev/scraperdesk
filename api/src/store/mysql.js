@@ -260,10 +260,37 @@ function createMysqlStore(config) {
       await pool.query(
         `CREATE TABLE IF NOT EXISTS \`${spec.table}\` (\`id\` BIGINT NOT NULL, ${cols.join(", ")}, \`extra\` JSON NULL, PRIMARY KEY (\`id\`)${idx.length ? ", " + idx.join(", ") : ""}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
       );
+      await addMissingColumns(spec);
     }
     await pool.query(
       "CREATE TABLE IF NOT EXISTS `id_sequences` (`name` VARCHAR(64) NOT NULL, `value` BIGINT NOT NULL, PRIMARY KEY (`name`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+  }
+
+  // A table made by an older release lacks the columns added since. Its rows are
+  // first marked as not having those fields (`extra.__absent`), so they load as
+  // missing rather than null and db.js migrate() backfills them. Marking comes
+  // before the ALTER so that a crash in between is safe: the next start redoes it.
+  async function addMissingColumns(spec) {
+    const [existing] = await pool.query(`SHOW COLUMNS FROM \`${spec.table}\``);
+    const have = new Set(existing.map((c) => c.Field));
+    const missing = spec.columns.filter(([f]) => !have.has(snake(f)));
+    if (!missing.length) return;
+    const fields = missing.map(([f]) => f);
+    const [rows] = await pool.query(`SELECT id, extra FROM \`${spec.table}\``);
+    for (const row of rows) {
+      const extra = (typeof row.extra === "string" ? JSON.parse(row.extra) : row.extra) || {};
+      extra.__absent = [...new Set([...(extra.__absent || []), ...fields])];
+      await pool.query(`UPDATE \`${spec.table}\` SET extra = ? WHERE id = ?`, [JSON.stringify(extra), row.id]);
+    }
+    const [keys] = await pool.query(`SHOW INDEX FROM \`${spec.table}\``);
+    const indexed = new Set(keys.map((k) => k.Key_name));
+    const changes = [
+      ...missing.map(([f, t]) => `ADD COLUMN \`${snake(f)}\` ${SQL_TYPE[t]}`),
+      ...spec.indexes.filter((f) => !indexed.has(snake(f))).map((f) => `ADD KEY \`${snake(f)}\` (\`${snake(f)}\`)`),
+    ];
+    await pool.query(`ALTER TABLE \`${spec.table}\` ${changes.join(", ")}`);
+    console.log(`MySQL: added ${fields.join(", ")} to ${spec.table}.`);
   }
 
   // The whole dataset, or null when the database has no data yet.
