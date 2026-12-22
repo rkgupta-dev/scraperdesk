@@ -12,6 +12,20 @@ const { db, nextId, now } = require("./db");
 const OUTCOMES = ["open", "won", "lost", "closed"];
 const PRIORITIES = ["low", "normal", "high", "urgent"];
 
+// Helpdesk status, separate from the disposition (stage): new → open →
+// pending (waiting on the customer) / on_hold (waiting on a third party) →
+// solved → closed. A disposition that closes the SR also solves it; a solved
+// SR reopens on a customer reply within org.reopenDays, a closed one never
+// does (a reply makes a follow-up SR linked to it).
+const STATUSES = ["new", "open", "pending", "on_hold", "solved", "closed"];
+const DONE_STATUSES = ["solved", "closed"];
+const CHANNELS = ["whatsapp", "webchat", "email", "voice", "manual", "api"];
+
+// Still being worked: an open disposition and not solved/closed.
+function isActive(t) {
+  return t.outcome === "open" && !DONE_STATUSES.includes(t.status);
+}
+
 // New funnels start with these dispositions unless the org has its own
 // (org.defaultDispositions); admins edit them in Settings.
 const DEFAULT_DISPOSITIONS = [
@@ -27,6 +41,23 @@ const DEFAULT_DISPOSITIONS = [
 
 // Settings a new org gets when none are given.
 const ORG_DEFAULTS = { codePrefix: "SR", utcOffsetMinutes: 330, brandColor: "#4176e6", logoUrl: null };
+
+// Helpdesk settings every org has (db.js migrate() backfills them).
+const HELPDESK_DEFAULTS = {
+  reopenDays: 7, // a solved SR reopens on a customer reply within this; after it, it's closed
+  botCountsAsFirstResponse: false, // S7
+  businessHoursId: null,
+  plan: { seats: 10, lightSeats: 10 }, // set by super admins (billing)
+  awayAfterMinutes: 10, // presence: online → away with no activity
+  slackWebhookUrl: null,
+  notifyByEmail: false,
+  retentionMonths: null, // null = keep forever
+  customerNotifications: { created: true, solved: true, reopened: true },
+  csatEnabled: true,
+  ai: { autoTag: false, autoSummary: true },
+  scraperai: null, // { baseUrl, apiToken, clientId, webhookSecret, eventsUrl, handoffPipelineId }
+  webhooks: [], // AU4: [{ id, url, secret, events[], active }]
+};
 
 function slugify(name) {
   return String(name || "")
@@ -97,6 +128,15 @@ function orgPipelines(orgId) {
 
 function orgTickets(orgId) {
   return db().tickets.filter((t) => t.orgId === orgId);
+}
+
+// Any org-owned collection (teams, roles, macros, …).
+function orgRows(table, orgId) {
+  return (db()[table] || []).filter((r) => r.orgId === orgId);
+}
+
+function findOrgRow(table, orgId, id) {
+  return (db()[table] || []).find((r) => r.orgId === orgId && String(r.id) === String(id)) || null;
 }
 
 function findPipeline(orgId, idOrSlug) {
@@ -173,16 +213,47 @@ function serializePipeline(pipeline) {
   return { ...pipeline, stages, openTickets };
 }
 
-function serializeTicket(ticket) {
+function teamRef(id) {
+  const t = id ? (db().teams || []).find((x) => x.id === id) : null;
+  return t ? { id: t.id, name: t.name } : null;
+}
+
+function maskMobile(m) {
+  return m ? `${"•".repeat(Math.max(0, m.length - 4))}${m.slice(-4)}` : m;
+}
+
+function maskEmail(e) {
+  if (!e) return e;
+  const [user, domain] = String(e).split("@");
+  return `${user.slice(0, 1)}•••@${domain || ""}`;
+}
+
+// opts.mask: hide the customer's phone and email (roles without customer:contact).
+// (Called from Array#map too, so a non-object second argument is ignored.)
+function serializeTicket(ticket, opts) {
+  const { mask = false } = opts && typeof opts === "object" ? opts : {};
   const p = db().pipelines.find((x) => x.id === ticket.pipelineId);
-  return {
-    ...ticket,
+  // eslint-disable-next-line no-unused-vars
+  const { csatToken, automationsFired, ...fields } = ticket;
+  const out = {
+    ...fields,
     pipeline: p ? { id: p.id, name: p.name, slug: p.slug, kind: p.kind, category: p.category } : null,
     stage: stageRef(ticket.stageId),
     assignee: agentRef(ticket.assignedAgentId),
     createdBy: agentRef(ticket.createdById),
     createdByApiClient: apiClientRef(ticket.createdByApiClientId),
+    team: teamRef(ticket.teamId),
+    requester: { name: ticket.contactName, mobile: ticket.contactMobile, email: ticket.contactEmail || null },
+    slaState: require("./services/sla").slaState(ticket),
+    active: isActive(ticket),
   };
+  if (mask) {
+    out.contactMobile = maskMobile(out.contactMobile);
+    out.contactEmail = maskEmail(out.contactEmail);
+    out.requester = { ...out.requester, mobile: out.contactMobile, email: out.contactEmail };
+    out.masked = true;
+  }
+  return out;
 }
 
 function serializeActivity(a) {
@@ -200,7 +271,11 @@ function actor(req) {
   return { agentId: req.agent.id, apiClientId: req.apiClient ? req.apiClient.id : null };
 }
 
-function logActivity(ticket, type, { agentId = null, apiClientId = null, body = null, fromStageId = null, toStageId = null, meta = null } = {}) {
+// Public activities are what the customer saw (replies, their messages);
+// everything else is internal.
+const PUBLIC_TYPES = ["reply_sent", "message_in"];
+
+function logActivity(ticket, type, { agentId = null, apiClientId = null, body = null, fromStageId = null, toStageId = null, meta = null, visibility } = {}) {
   const activity = {
     id: nextId("activities"),
     ticketId: ticket.id,
@@ -211,9 +286,11 @@ function logActivity(ticket, type, { agentId = null, apiClientId = null, body = 
     fromStageId,
     toStageId,
     meta,
+    visibility: visibility || (PUBLIC_TYPES.includes(type) ? "public" : "internal"),
     createdAt: now(),
   };
   db().activities.push(activity);
+  require("./services/realtime").publish(ticket.orgId, "ticket.updated", { code: ticket.code, activityType: type });
   return activity;
 }
 
@@ -224,6 +301,15 @@ function touch(ticket) {
 module.exports = {
   OUTCOMES,
   PRIORITIES,
+  STATUSES,
+  DONE_STATUSES,
+  CHANNELS,
+  HELPDESK_DEFAULTS,
+  isActive,
+  orgRows,
+  findOrgRow,
+  teamRef,
+  agentRef,
   DEFAULT_DISPOSITIONS,
   ORG_DEFAULTS,
   uniqueSlug,

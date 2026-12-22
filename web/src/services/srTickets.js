@@ -109,6 +109,151 @@ export const srApi = {
   deleteApiClient(id) {
     return HTTP.delete(`/api-clients/${id}`);
   },
+  // ---- Helpdesk: work on an SR ----
+  setStatus(code, status, reason) {
+    return HTTP.patch(`/crm/tickets/${enc(code)}/status`, { status, reason });
+  },
+  // { body, template?, attachmentIds?, status?, lastSeenActivityId?, force? }
+  reply(code, body, config = {}) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/replies`, body, config);
+  },
+  note(code, body, mentions = [], attachmentIds = []) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/notes`, { body, mentions, attachmentIds });
+  },
+  conversation(code, config = {}) {
+    return HTTP.get(`/crm/tickets/${enc(code)}/conversation`, config);
+  },
+  view(code, body = {}) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/view`, body, { suppressErrorToast: true });
+  },
+  bulk(codes, action, value) {
+    return HTTP.post("/crm/tickets/bulk", { codes, action, value });
+  },
+  merge(code, into) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/merge`, { into });
+  },
+  split(code, text, title) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/split`, { text, title });
+  },
+  applyMacro(code, macroId) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/macros/${macroId}`, {});
+  },
+  // task: summary | draft | rewrite | classify | faq
+  ai(code, task, body = {}, config = {}) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/ai/${task}`, body, config);
+  },
+  templates(config = {}) {
+    return HTTP.get("/crm/whatsapp/templates", config);
+  },
+  clientActions(config = {}) {
+    return HTTP.get("/crm/actions", config);
+  },
+  runClientAction(code, actionId, body) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/actions/${enc(actionId)}`, body);
+  },
+  attachments(code) {
+    return HTTP.get(`/crm/tickets/${enc(code)}/attachments`);
+  },
+  upload(code, file) {
+    return HTTP.post(`/crm/tickets/${enc(code)}/attachments`, file, {
+      params: { filename: file.name },
+      headers: { "Content-Type": "application/octet-stream" },
+    });
+  },
+  // A file as a blob (the API needs the auth header, so no plain <a href>).
+  attachmentBlob(id) {
+    return HTTP.get(`/crm/attachments/${id}`, { responseType: "blob" });
+  },
+  deleteTicket(code) {
+    return HTTP.delete(`/crm/tickets/${enc(code)}`);
+  },
+  exportCsv(params) {
+    return HTTP.get("/crm/tickets/export.csv", { params, responseType: "blob" });
+  },
+  customer(params, config = {}) {
+    return HTTP.get("/crm/customers", { params, ...config });
+  },
+  eraseCustomer(params) {
+    return HTTP.delete("/crm/customers", { params });
+  },
+  myDay() {
+    return HTTP.get("/crm/my-day");
+  },
+  helpdeskReport(params) {
+    return HTTP.get("/crm/reports/helpdesk", { params });
+  },
+  liveReport(config = {}) {
+    return HTTP.get("/crm/reports/live", config);
+  },
+
+  // ---- Helpdesk: settings collections (teams, roles, business-hours,
+  // sla-policies, macros, triggers, views, custom-fields) ----
+  list(collection, config = {}) {
+    return HTTP.get(`/desk/${collection}`, config);
+  },
+  createIn(collection, body) {
+    return HTTP.post(`/desk/${collection}`, body);
+  },
+  updateIn(collection, id, body) {
+    return HTTP.patch(`/desk/${collection}/${id}`, body);
+  },
+  deleteIn(collection, id) {
+    return HTTP.delete(`/desk/${collection}/${id}`);
+  },
+  reapplySla() {
+    return HTTP.post("/desk/sla-policies/reapply");
+  },
+  automationOptions() {
+    return HTTP.get("/desk/automation-options");
+  },
+  permissions() {
+    return HTTP.get("/desk/permissions");
+  },
+  deskMe(config = {}) {
+    return HTTP.get("/desk/me", config);
+  },
+  deskSettings() {
+    return HTTP.get("/desk/settings");
+  },
+  updateDeskSettings(body) {
+    return HTTP.patch("/desk/settings", body);
+  },
+  seats() {
+    return HTTP.get("/desk/seats");
+  },
+  setPlan(body) {
+    return HTTP.patch("/desk/plan", body);
+  },
+  notifications(config = {}) {
+    return HTTP.get("/desk/notifications", config);
+  },
+  readNotifications(ids) {
+    return HTTP.post("/desk/notifications/read", ids ? { ids } : {}, { suppressErrorToast: true });
+  },
+  setPresence(presence) {
+    return HTTP.patch("/desk/presence", { presence });
+  },
+  audit() {
+    return HTTP.get("/desk/audit");
+  },
+  eventLog() {
+    return HTTP.get("/desk/events");
+  },
+  retryEvents() {
+    return HTTP.post("/desk/events/retry");
+  },
+  // One login from scraperAI (A1)
+  scraperaiLogin(token) {
+    return HTTP.post("/auth/scraperai", { token }, { suppressErrorToast: true });
+  },
+  // The customer's rating page (no login)
+  csat(token) {
+    return HTTP.get(`/public/csat/${enc(token)}`, { suppressErrorToast: true });
+  },
+  rate(token, score, comment) {
+    return HTTP.post(`/public/csat/${enc(token)}`, { score, comment });
+  },
+
   // Super admin only
   orgs() {
     return HTTP.get("/orgs");
@@ -140,6 +285,71 @@ export const PRIORITIES = [
 
 export function priorityMeta(priority) {
   return PRIORITIES.find((p) => p.value === priority) || PRIORITIES[1];
+}
+
+// Helpdesk status, separate from the disposition: a disposition that closes
+// the SR solves it; solved reopens on a customer reply, closed never does.
+export const STATUSES = [
+  { value: "new", text: "New", tone: "info", hint: "Nobody has picked it up yet" },
+  { value: "open", text: "Open", tone: "primary", hint: "Being worked" },
+  { value: "pending", text: "Pending", tone: "warning", hint: "Waiting on the customer (SLA paused)" },
+  { value: "on_hold", text: "On hold", tone: "neutral", hint: "Waiting on a third party (SLA paused)" },
+  { value: "solved", text: "Solved", tone: "success", hint: "Reopens if the customer replies" },
+  { value: "closed", text: "Closed", tone: "dark", hint: "Final: a reply makes a follow-up SR" },
+];
+
+export function statusMeta(status) {
+  return STATUSES.find((s) => s.value === status) || STATUSES[1];
+}
+
+export const CHANNELS = [
+  { value: "whatsapp", text: "WhatsApp", icon: "message-circle" },
+  { value: "webchat", text: "Web chat", icon: "messages-square" },
+  { value: "email", text: "Email", icon: "mail" },
+  { value: "voice", text: "Phone call", icon: "phone" },
+  { value: "manual", text: "Added by hand", icon: "pencil" },
+  { value: "api", text: "API", icon: "key-round" },
+];
+
+export function channelMeta(channel) {
+  return CHANNELS.find((c) => c.value === channel) || { value: channel, text: channel || "—", icon: "inbox" };
+}
+
+export const SLA_TARGETS = [
+  { key: "firstResponse", text: "First response" },
+  { key: "nextResponse", text: "Next response" },
+  { key: "resolution", text: "Resolution" },
+];
+
+// "12 min left" / "2h 5m over" for a target's remaining time.
+export function slaText(target) {
+  if (!target) return "";
+  if (target.state === "paused") return "Paused";
+  const over = target.remainingMs <= 0;
+  return `${formatDuration(Math.abs(target.remainingMs))} ${over ? "over" : "left"}`;
+}
+
+// The tone of an SLA state, for chips: ok | at_risk | breached | paused.
+export function slaTone(state) {
+  return { breached: "danger", at_risk: "warning", paused: "neutral", ok: "quiet" }[state] || "quiet";
+}
+
+// The org's people as a mention list: "@Priya Sharma" → ids that are mentioned.
+export function mentionedIds(text, agents) {
+  const lower = String(text || "").toLowerCase();
+  return agents.filter((a) => lower.includes(`@${a.name.toLowerCase()}`)).map((a) => a.id);
+}
+
+// Save a blob from the API as a file.
+export function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // Outcome values are shared with sales tickets; SRs read them as below.
@@ -295,6 +505,29 @@ export const FOLLOW_UP_QUICK = [
 ];
 
 // ---- Shared state --------------------------------------------------------------
+// What the signed-in agent may do (GET /desk/me), the org's teams, and the
+// helpdesk settings the app reads. Loaded once per page load by MainLayout.
+export const deskState = Vue.observable({ permissions: [], role: null, teamIds: [], presence: "offline", seatType: "full", teams: [], loaded: false });
+
+export function can(permission) {
+  return deskState.permissions.includes("*") || deskState.permissions.includes(permission);
+}
+
+let deskRequest = null;
+export function loadDesk({ force = false } = {}) {
+  if (deskRequest && !force) return deskRequest;
+  deskRequest = Promise.all([srApi.deskMe({ suppressErrorToast: true }), srApi.list("teams", { suppressErrorToast: true })])
+    .then(([me, teams]) => {
+      Object.assign(deskState, me.data, { teams: asArray(teams.data, "teams"), loaded: true });
+      return deskState;
+    })
+    .catch((error) => {
+      deskRequest = null;
+      throw error;
+    });
+  return deskRequest;
+}
+
 // Funnels (with dispositions and open counts) are read by the sidebar, the
 // list filters, the create form and the ticket page.
 export const srState = Vue.observable({ pipelines: [], loaded: false });

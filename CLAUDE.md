@@ -20,6 +20,7 @@ cd api && npm run superadmin -- <employeeId> <password> [name]   # create a supe
 cd web && npm run serve    # http://localhost:8080
 cd web && npm run build
 cd web && npm run lint     # eslint (plugin:vue/essential + eslint:recommended); the API has no linter
+cd api && npm test         # node --test: tenant isolation for every id-taking route, SLA maths, helpdesk rules
 ```
 
 Env vars (`api/.env.example`, `web/.env.example`) are **not** loaded from `.env` by anything. Set them in the shell. `JWT_SECRET` is required when `NODE_ENV=production`.
@@ -52,11 +53,21 @@ The paths and response shapes deliberately match glacier (backend) and outreach'
 Domain rules enforced in `routes/tickets.js`:
 
 - A stage's `outcome` (`open | won | lost | closed`) is copied onto the ticket. Any outcome other than `open` closes the SR, and moving back to an open stage reopens it. Stages can require a reason and/or a follow-up time.
-- There can be only one open SR per normalized mobile per funnel. A second returns 409 with the existing code. Mobile numbers are normalized by stripping non-digits and a leading `91`.
+- There can be only one active SR (`isActive`: open disposition, not solved or closed) per normalized mobile per funnel, or per email for an SR with no mobile (an SR needs one of the two). A second returns 409 with the existing code. Mobile numbers are normalized by stripping non-digits and a leading `91`.
 - Applying a disposition to an unassigned SR assigns it to the acting agent, unless that agent is a super admin.
-- Every change appends an activity (`created`, `stage_changed`, `reopened`, `assigned`, `comment`, `follow_up_set`, `follow_up_done`, `updated`).
+- Every change appends an activity (`created`, `stage_changed`, `reopened`, `assigned`, `comment`, `follow_up_set`, `follow_up_done`, `updated`, plus the helpdesk's `status_changed`, `priority_changed`, `reply_sent`, `message_in`, `note`, `sla_breached`, `merged`, `csat`…), `internal` or `public` (`visibility`).
 - "Today" and day boundaries use the org's UTC offset, and the web side uses the same offset.
 - Dispositions belong to one funnel (`stage.pipelineId`); funnels never share them. New funnels get `copyFrom`'s dispositions, or `BLANK_DISPOSITIONS` with `blank: true`, else `orgDispositions(org)`: the org's `defaultDispositions`, else `DEFAULT_DISPOSITIONS`. The seed gives each demo funnel its own set (`FUNNEL_DISPOSITIONS` in `seed.js`). A stage can't be deleted while SRs sit in it, or if that would leave the funnel with no open stage.
+
+## Helpdesk (PRD "scraperDesk helpdesk": tickets, SLAs, agent seats)
+
+- **Status is separate from the disposition.** `ticket.status` is `new | open | pending | on_hold | solved | closed`; `outcome` stays the disposition's. A closing disposition solves the SR, an open one after a close reopens it (`desk.syncStatusWithStage`). "Being worked" is `model.isActive(t)` (open outcome and not solved/closed): use it, not `outcome === "open"`, for helpdesk logic (duplicates, SLAs, queues). Glacier's `outcome` filter keeps its meaning. Closed is final: a customer reply makes a follow-up SR (`followUpOf`).
+- **Shared lifecycle lives in `api/src/services/`**: `desk.js` (setStatus, createTicket, afterCreate, customerMessage, releaseAgentTickets), `sla.js` (business-hours maths, policy matching, pause by `pausedMinutes`), `routing.js` (teams, round robin, least loaded, capacity, skills), `rbac.js` (permissions, built-in roles, `requirePerm`, `canSeeTicket`, seats), `automations.js` (triggers, time rules, actions shared with macros), `replies.js`, `scraperai.js` (the adapter), `events.js` (event log in/out, HMAC signing, delivery), `notify.js`, `realtime.js` (SSE hub, viewers), `ai.js` (Claude via `@anthropic-ai/sdk`), `sweeper.js` (once a minute, started by server.js). Routes: `ticketActions.js` (status, replies, notes, bulk, merge…), `desk.js` (settings collections via a small `crud()`), `reports.js`, `integrations.js` (no-login endpoints: scraperAI events, inbound email, one login, rating page).
+- **Permissions are enforced on the API.** New SR routes use `loadTicket(req, res)` (org scope plus `canSeeTicket`) and `requirePerm(...)`; serialize with `out(req, t)` so contacts are masked without `customer:contact`. `agent.role` stays `ADMIN/AGENT` for glacier, derived from `roleId` (ADMIN when the role has `"*"`). Light seats never reply.
+- **Every new collection** goes in `HELPDESK_COLLECTIONS` (db.js migrate) and `TABLES` (store/mysql.js); every new field gets a backfill in `migrateHelpdesk`. `seedHelpdesk()` (seed.js) adds the demo's teams, hours, SLAs, macros and automations after migrate.
+- `api/src/app.js` is the Express app (tests load it); `server.js` only inits, listens and starts the sweeper.
+- The scraperAI contract (what the desk calls, the signed events both ways, one login, and what scraperAI still has to build) is `docs/scraperai-link.md`. Keep it in step with `services/scraperai.js` and `routes/integrations.js`.
+- Web: helpdesk components are in `components/desk/` (ReplyBox, ConversationPanel, CustomerPanel, StatusBadge, SlaChip, NotificationsMenu); settings pages in `views/desk/`; `services/live.js` is the SSE client (`onLive(type, fn)`). `deskState`/`can(perm)`/`loadDesk()` in srTickets.js hold the agent's permissions and the org's teams; routes with `meta.perm` wait for them. Gate UI with `can()`, never with `isAdmin` alone.
 
 ## Web architecture (`web/src`)
 
@@ -76,7 +87,7 @@ Domain rules enforced in `routes/tickets.js`:
 
 - `web/package.json` pins `webpack` to 5.89.0 through `overrides`, matching outreach. Newer webpack 5 releases warn on every `<style scoped>` block with Vue 2's vue-loader 15, so don't remove the pin.
 - Contact mobiles are validated as Indian 10-digit numbers for every org, in both the API (`normalizeMobile`) and `CreateTicketModal`.
-- Deliberately not ported from outreach: booking/customer/vehicle links, AI drafts, SR claims/incentives, Pusher and calls.
+- Deliberately not ported from outreach: booking/customer/vehicle links, SR claims/incentives, Pusher and calls. (The helpdesk has its own AI drafts and live updates.)
 - `views/AnalyticsPage.vue` (`/dashboard/analytics`, every role) renders `GET /crm/analytics/report` in one call; period, custom dates and funnel live in the URL. Charts are hand-rolled SVG in `components/analytics/` (no chart library) coloured with `--sr-chart-*`; CSV export goes through `services/csv.js`.
 - The SR list (`views/TicketsPage.vue`) has List and Board views (`components/tickets/`). The board is read-only: one column per disposition, each loaded with `GET /crm/tickets?stage=…&outcome=all`. With no funnel picked, dispositions with the same name across funnels share a column. List/board choice is a per-viewer localStorage preference; filters and `page` live in the URL.
 

@@ -17,7 +17,8 @@
           <stage-chip v-else-if="a.type === 'created' && a.toStage" :stage="a.toStage"></stage-chip>
           <time class="tl-time" :datetime="a.createdAt" :title="formatTime(a.createdAt)">{{ formatRelativeTime(a.createdAt) }}</time>
         </div>
-        <div v-if="a.body" class="tl-body" :class="{ 'is-comment': a.type === 'comment' }">{{ a.body }}</div>
+        <div v-if="a.body" class="tl-body" :class="{ 'is-comment': ['comment', 'note'].includes(a.type), 'is-reply': a.type === 'reply_sent' || a.type === 'message_in' }">{{ a.body }}</div>
+        <div v-if="a.meta && a.meta.reason && a.type === 'reply_sent'" class="tl-note">{{ a.meta.reason }}</div>
       </div>
     </li>
     <li v-if="!ordered.length" class="tl-empty">{{ emptyText }}</li>
@@ -36,6 +37,23 @@ const TYPE_META = {
   follow_up_set: { class: "tl-info", text: "set a follow-up" },
   follow_up_done: { class: "tl-info", text: "cleared the follow-up" },
   updated: { class: "tl-muted", text: "updated the SR" },
+  note: { class: "tl-muted", text: "added an internal note" },
+  reply_sent: { class: "tl-primary", text: "replied to the customer" },
+  message_in: { class: "tl-info", text: "wrote" },
+  reply_elsewhere: { class: "tl-muted", text: "was answered outside scraperDesk" },
+  priority_changed: { class: "tl-muted", text: "changed the priority" },
+  sla_breached: { class: "tl-danger", text: "missed an SLA" },
+  merged: { class: "tl-muted", text: "merged SRs" },
+  split: { class: "tl-muted", text: "split off a new SR" },
+  csat: { class: "tl-info", text: "rated the help" },
+  snoozed: { class: "tl-muted", text: "snoozed it" },
+  unsnoozed: { class: "tl-muted", text: "brought it back from snooze" },
+  automation: { class: "tl-muted", text: "ran an automation" },
+  macro_applied: { class: "tl-muted", text: "applied a macro" },
+  ai_classified: { class: "tl-muted", text: "tagged it with AI" },
+  follow_up_created: { class: "tl-muted", text: "opened a follow-up SR" },
+  faq_suggested: { class: "tl-muted", text: "suggested an FAQ for the bot" },
+  action_run: { class: "tl-muted", text: "ran an action" },
 };
 
 const TYPE_ICONS = {
@@ -47,7 +65,28 @@ const TYPE_ICONS = {
   follow_up_set: { icon: "alarm-clock", tone: "blue" },
   follow_up_done: { icon: "check", tone: "green" },
   updated: { icon: "pencil", tone: "gray" },
+  note: { icon: "sticky-note", tone: "orange" },
+  reply_sent: { icon: "send", tone: "blue" },
+  message_in: { icon: "message-circle", tone: "green" },
+  reply_elsewhere: { icon: "external-link", tone: "gray" },
+  status_changed: { icon: "circle-check", tone: "purple" },
+  priority_changed: { icon: "triangle-alert", tone: "orange" },
+  sla_breached: { icon: "timer", tone: "orange" },
+  merged: { icon: "git-merge", tone: "gray" },
+  split: { icon: "scissors", tone: "gray" },
+  csat: { icon: "star", tone: "green" },
+  snoozed: { icon: "pause", tone: "gray" },
+  unsnoozed: { icon: "alarm-clock", tone: "blue" },
+  automation: { icon: "zap", tone: "purple" },
+  macro_applied: { icon: "zap", tone: "purple" },
+  ai_classified: { icon: "sparkles", tone: "purple" },
+  follow_up_created: { icon: "external-link", tone: "blue" },
+  faq_suggested: { icon: "sparkles", tone: "green" },
+  action_run: { icon: "zap", tone: "blue" },
 };
+
+const STATUS_TEXT = { new: "New", open: "Open", pending: "Pending", on_hold: "On hold", solved: "Solved", closed: "Closed" };
+const PRIORITY_TEXT = { low: "low", normal: "normal", high: "high", urgent: "urgent" };
 
 export default {
   name: "TicketTimeline",
@@ -86,6 +125,23 @@ export default {
       if (a.type === "updated" && a.meta && a.meta.fields) {
         return { ...TYPE_META.updated, text: `updated ${a.meta.fields.join(", ")}` };
       }
+      if (a.type === "status_changed" && a.meta) {
+        return { class: "tl-primary", text: `set the status to ${STATUS_TEXT[a.meta.to] || a.meta.to}` };
+      }
+      if (a.type === "priority_changed" && a.meta) {
+        return { ...TYPE_META.priority_changed, text: `changed the priority to ${PRIORITY_TEXT[a.meta.to] || a.meta.to}` };
+      }
+      if (a.type === "reply_sent" && a.meta && a.meta.delivery && a.meta.delivery !== "sent") {
+        const how = { not_sent: "(not sent: no channel)", queued: "(queued, retrying)", failed: "(failed to send)", sending: "(sending)" }[a.meta.delivery] || "";
+        return { ...TYPE_META.reply_sent, text: `replied to the customer ${how}` };
+      }
+      if (a.type === "csat" && a.meta) return { ...TYPE_META.csat, text: `rated the help ${a.meta.score}/5` };
+      if (a.type === "merged" && a.meta) {
+        return { ...TYPE_META.merged, text: a.meta.into ? `merged it into ${a.meta.into}` : `merged ${a.meta.from} into this SR` };
+      }
+      if (a.type === "split" && a.meta) return { ...TYPE_META.split, text: `split off ${a.meta.into}` };
+      if (a.type === "follow_up_created" && a.meta) return { ...TYPE_META.follow_up_created, text: `opened follow-up SR ${a.meta.code}` };
+      if (a.type === "snoozed" && a.meta && a.meta.until) return { ...TYPE_META.snoozed, text: `snoozed it until ${formatRelativeTime(a.meta.until)}` };
       return TYPE_META[a.type] || { class: "tl-muted", text: a.type };
     },
   },
@@ -93,6 +149,14 @@ export default {
 </script>
 
 <style scoped>
+.tl-body.is-reply {
+  border-left: 3px solid var(--sr-primary-soft-hover);
+}
+.tl-note {
+  margin-top: var(--sr-space-1);
+  font-size: var(--sr-text-xs);
+  color: var(--sr-text-muted);
+}
 .timeline {
   margin: 0;
   padding: 0;

@@ -7,6 +7,9 @@
       <caption class="sr-visually-hidden">{{ caption }}</caption>
       <thead>
         <tr>
+          <th v-if="selectable" scope="col" class="col-check">
+            <b-form-checkbox :checked="allChecked" :indeterminate="someChecked" aria-label="Select all on this page" @change="toggleAll"></b-form-checkbox>
+          </th>
           <th v-for="c in columns" :key="c.key" scope="col" :class="c.class" :aria-sort="ariaSort(c)">
             <button v-if="c.sort" type="button" class="th-sort" :class="{ active: sort === c.sort }" @click="$emit('sort', c.sort)">
               {{ c.label }}
@@ -18,6 +21,7 @@
       </thead>
       <tbody v-if="loading && !tickets.length">
         <tr v-for="n in 6" :key="n" class="skeleton-row">
+          <td v-if="selectable"></td>
           <td><b-skeleton width="72px"></b-skeleton></td>
           <td><b-skeleton width="80%"></b-skeleton><b-skeleton width="40%" class="mt-2"></b-skeleton></td>
           <td><b-skeleton width="70%"></b-skeleton></td>
@@ -28,7 +32,10 @@
         </tr>
       </tbody>
       <tbody v-else>
-        <tr v-for="t in tickets" :key="t.id" :class="{ 'is-closed': t.outcome !== 'open' }" @click="openRow(t, $event)">
+        <tr v-for="t in tickets" :key="t.id" :class="{ 'is-closed': t.active === false, 'is-selected': selected.includes(t.code) }" @click="openRow(t, $event)">
+          <td v-if="selectable" class="col-check" @click.stop>
+            <b-form-checkbox :checked="selected.includes(t.code)" :aria-label="`Select ${t.code}`" @change="toggle(t.code, $event)"></b-form-checkbox>
+          </td>
           <td class="col-code">
             <a :href="hrefFor(t.code)" class="sr-code" @click="onLinkClick(t, $event)">{{ t.code }}</a>
           </td>
@@ -43,12 +50,17 @@
           </td>
           <td class="col-contact">
             <div class="contact-name">{{ t.contactName || "Unknown" }}</div>
-            <a :href="`tel:${t.contactMobile}`" class="contact-phone" :aria-label="`Call ${t.contactName || 'customer'} on ${t.contactMobile}`">
+            <a v-if="t.contactMobile && !t.masked" :href="`tel:${t.contactMobile}`" class="contact-phone" :aria-label="`Call ${t.contactName || 'customer'} on ${t.contactMobile}`">
               <app-icon name="phone" :size="13"></app-icon>{{ t.contactMobile }}
             </a>
+            <span v-else-if="t.contactMobile" class="contact-phone">{{ t.contactMobile }}</span>
+            <span v-else-if="t.contactEmail" class="contact-phone"><app-icon name="mail" :size="13"></app-icon>{{ t.contactEmail }}</span>
           </td>
           <td>
-            <stage-chip :stage="t.stage"></stage-chip>
+            <div class="status-cell">
+              <status-badge :status="t.status"></status-badge>
+              <stage-chip :stage="t.stage"></stage-chip>
+            </div>
           </td>
           <td>
             <b-badge :variant="priorityMeta(t.priority).variant">{{ priorityMeta(t.priority).text }}</b-badge>
@@ -68,22 +80,26 @@
 
 <script>
 import StageChip from "@/components/StageChip.vue";
-import { ticketPath, formatTime, formatRelativeTime, isPast, priorityMeta } from "@/services/srTickets";
+import StatusBadge from "@/components/desk/StatusBadge.vue";
+import { ticketPath, formatTime, formatRelativeTime, isPast, priorityMeta, slaText, SLA_TARGETS, channelMeta } from "@/services/srTickets";
 
 const COLUMNS = [
   { key: "code", label: "SR", sort: "recent", class: "col-code" },
   { key: "title", label: "Issue" },
   { key: "contact", label: "Customer" },
-  { key: "stage", label: "Disposition", sort: "stageChanged" },
-  { key: "priority", label: "Priority" },
+  { key: "stage", label: "Status", sort: "stageChanged" },
+  { key: "priority", label: "Priority", sort: "priority" },
   { key: "assignee", label: "Assignee" },
   { key: "updated", label: "Updated", sort: "updated" },
 ];
 
 export default {
   name: "TicketTable",
-  components: { StageChip },
+  components: { StageChip, StatusBadge },
   props: {
+    // Checkboxes for bulk actions; `selected` is the list of checked codes.
+    selectable: { type: Boolean, default: false },
+    selected: { type: Array, default: () => [] },
     tickets: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
     sort: { type: String, default: null },
@@ -93,7 +109,25 @@ export default {
   data() {
     return { columns: COLUMNS };
   },
+  computed: {
+    allChecked() {
+      return this.tickets.length > 0 && this.tickets.every((t) => this.selected.includes(t.code));
+    },
+    someChecked() {
+      return !this.allChecked && this.tickets.some((t) => this.selected.includes(t.code));
+    },
+  },
   methods: {
+    toggle(code, on) {
+      const next = this.selected.filter((c) => c !== code);
+      if (on) next.push(code);
+      this.$emit("update:selected", next);
+    },
+    toggleAll(on) {
+      const codes = this.tickets.map((t) => t.code);
+      const rest = this.selected.filter((c) => !codes.includes(c));
+      this.$emit("update:selected", on ? rest.concat(codes) : rest);
+    },
     ticketPath,
     formatTime,
     formatRelativeTime,
@@ -107,10 +141,22 @@ export default {
       if (t.outcome === "open" && t.nextFollowUpAt) {
         chips.push({ key: "fu", icon: "alarm-clock", text: formatRelativeTime(t.nextFollowUpAt), class: isPast(t.nextFollowUpAt) ? "chip-danger" : "chip-neutral" });
       }
-      if (t.outcome === "open" && t.slaDueAt) {
+      if (t.slaState && t.active) {
+        // The most urgent target (S4): at risk under 25% left, breached past due.
+        const rank = { breached: 3, at_risk: 2, ok: 1, paused: 0 };
+        const [key, target] = Object.entries(t.slaState.targets).sort(([, a], [, b]) => rank[b.state] - rank[a.state] || a.remainingMs - b.remainingMs)[0] || [];
+        if (target) {
+          const name = (SLA_TARGETS.find((x) => x.key === key) || {}).text || "SLA";
+          const cls = { breached: "chip-danger", at_risk: "chip-warning", paused: "chip-quiet", ok: "chip-quiet" }[target.state];
+          chips.push({ key: "sla", icon: target.state === "paused" ? "pause" : "timer", text: `${name} ${slaText(target)}`, class: cls });
+        }
+      } else if (t.outcome === "open" && t.slaDueAt && t.active !== false) {
         const breached = isPast(t.slaDueAt);
         chips.push({ key: "sla", icon: "timer", text: breached ? "SLA breached" : `SLA ${formatRelativeTime(t.slaDueAt)}`, class: breached ? "chip-danger" : "chip-quiet" });
       }
+      if (t.snoozedUntil) chips.push({ key: "snz", icon: "pause", text: `Snoozed · ${formatRelativeTime(t.snoozedUntil)}`, class: "chip-quiet" });
+      if (t.channel && !["manual", "api"].includes(t.channel)) chips.push({ key: "ch", icon: channelMeta(t.channel).icon, text: channelMeta(t.channel).text, class: "chip-quiet" });
+      (t.tags || []).slice(0, 3).forEach((tag) => chips.push({ key: `tag-${tag}`, icon: "tag", text: tag, class: "chip-quiet" }));
       return chips;
     },
     hrefFor(code) {
@@ -235,6 +281,23 @@ export default {
   color: var(--sr-text-muted);
   background: transparent;
   padding: 0;
+}
+.chip-warning {
+  color: var(--sr-warning);
+  background: var(--sr-warning-bg);
+}
+.col-check {
+  width: 40px;
+  padding-right: 0 !important;
+}
+.status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+tr.is-selected td {
+  background: var(--sr-primary-soft);
 }
 .chip-danger {
   color: var(--sr-danger);

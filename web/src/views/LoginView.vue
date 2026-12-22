@@ -69,7 +69,26 @@ export default {
       return new Date().getFullYear();
     },
   },
+  // One login (A1): scraperAI opens /login?sso=<short-lived token>; the API trades it for a desk session.
+  async created() {
+    const token = this.$route.query.sso;
+    if (typeof token !== "string" || !token) return;
+    this.loading = true;
+    try {
+      await this.$store.dispatch("ssoRequest", token);
+      this.goOn();
+    } catch (error) {
+      this.error = errorMessage(error, "Couldn't sign you in from scraperAI.");
+      this.$router.replace({ query: { ...this.$route.query, sso: undefined } }).catch(() => {});
+    } finally {
+      this.loading = false;
+    }
+  },
   methods: {
+    goOn() {
+      const redirect = this.$route.query.redirect;
+      this.$router.replace(typeof redirect === "string" && redirect.startsWith("/dashboard") ? redirect : "/dashboard").catch(() => {});
+    },
     // No organization field: logins (the API's employeeId) are unique across orgs, so the API finds the org.
     async login() {
       this.loading = true;

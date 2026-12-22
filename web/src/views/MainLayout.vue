@@ -43,7 +43,7 @@
 
         <b-dropdown dropright no-caret variant="link" class="account" toggle-class="avatar-btn" menu-class="account-menu">
           <template #button-content>
-            <span class="avatar" aria-hidden="true">{{ initials(user ? user.name : "") }}</span>
+            <span class="avatar" aria-hidden="true">{{ initials(user ? user.name : "") }}<span v-if="user && user.orgId" class="avatar-presence presence-dot" :class="`is-${presence}`"></span></span>
             <span class="sr-visually-hidden">Account menu</span>
           </template>
           <b-dropdown-text>
@@ -51,6 +51,13 @@
             <div class="sr-meta text-truncate">{{ user && user.employeeId }} · {{ roleLabel }}</div>
           </b-dropdown-text>
           <b-dropdown-divider></b-dropdown-divider>
+          <template v-if="user && user.orgId">
+            <b-dropdown-header>Status</b-dropdown-header>
+            <b-dropdown-item v-for="p in presences" :key="p.value" :active="presence === p.value" @click="setPresence(p.value)">
+              <span class="presence-dot" :class="`is-${p.value}`" aria-hidden="true"></span>{{ p.label }}
+            </b-dropdown-item>
+            <b-dropdown-divider></b-dropdown-divider>
+          </template>
           <b-dropdown-item @click="logout"><app-icon name="log-out" :size="16"></app-icon>Log out</b-dropdown-item>
         </b-dropdown>
       </div>
@@ -193,7 +200,7 @@
             :popper-opts="{ positionFixed: true }"
           >
             <template #button-content>
-              <span class="avatar" aria-hidden="true">{{ initials(user ? user.name : "") }}</span>
+              <span class="avatar" aria-hidden="true">{{ initials(user ? user.name : "") }}<span v-if="user && user.orgId" class="avatar-presence presence-dot" :class="`is-${presence}`"></span></span>
               <span class="sr-visually-hidden">Account menu</span>
             </template>
             <b-dropdown-text>
@@ -201,6 +208,13 @@
               <div class="sr-meta text-truncate">{{ user && user.employeeId }} · {{ roleLabel }}</div>
             </b-dropdown-text>
             <b-dropdown-divider></b-dropdown-divider>
+            <template v-if="user && user.orgId">
+              <b-dropdown-header>Status</b-dropdown-header>
+              <b-dropdown-item v-for="p in presences" :key="p.value" :active="presence === p.value" @click="setPresence(p.value)">
+                <span class="presence-dot" :class="`is-${p.value}`" aria-hidden="true"></span>{{ p.label }}
+              </b-dropdown-item>
+              <b-dropdown-divider></b-dropdown-divider>
+            </template>
             <b-dropdown-item @click="logout"><app-icon name="log-out" :size="16"></app-icon>Log out</b-dropdown-item>
           </b-dropdown>
         </div>
@@ -232,6 +246,7 @@
 
           <div class="topbar-actions">
             <icon-button v-if="org" icon="search" label="Search" variant="soft" class="d-md-none" @click="searchOpen = true"></icon-button>
+            <notifications-menu v-if="org && user && user.orgId"></notifications-menu>
             <b-button v-if="org" variant="primary" class="new-sr" aria-label="New SR" @click="createOpen = true">
               <app-icon name="plus" :size="18"></app-icon><span class="d-none d-lg-inline">New SR</span>
             </b-button>
@@ -247,7 +262,7 @@
             </button>
             <b-dropdown right no-caret variant="link" class="account d-lg-none" toggle-class="avatar-btn" menu-class="account-menu">
               <template #button-content>
-                <span class="avatar" aria-hidden="true">{{ initials(user ? user.name : "") }}</span>
+                <span class="avatar" aria-hidden="true">{{ initials(user ? user.name : "") }}<span v-if="user && user.orgId" class="avatar-presence presence-dot" :class="`is-${presence}`"></span></span>
                 <span class="sr-visually-hidden">Account menu</span>
               </template>
               <b-dropdown-text>
@@ -255,6 +270,13 @@
                 <div class="sr-meta text-truncate">{{ user && user.employeeId }} · {{ roleLabel }}</div>
               </b-dropdown-text>
               <b-dropdown-divider></b-dropdown-divider>
+              <template v-if="user && user.orgId">
+                <b-dropdown-header>Status</b-dropdown-header>
+                <b-dropdown-item v-for="p in presences" :key="p.value" :active="presence === p.value" @click="setPresence(p.value)">
+                  <span class="presence-dot" :class="`is-${p.value}`" aria-hidden="true"></span>{{ p.label }}
+                </b-dropdown-item>
+                <b-dropdown-divider></b-dropdown-divider>
+              </template>
               <b-dropdown-item @click="logout"><app-icon name="log-out" :size="16"></app-icon>Log out</b-dropdown-item>
             </b-dropdown>
           </div>
@@ -277,6 +299,8 @@
 import CreateTicketModal from "@/components/CreateTicketModal.vue";
 import GlobalSearch from "@/components/GlobalSearch.vue";
 import IconButton from "@/components/ui/IconButton.vue";
+import NotificationsMenu from "@/components/desk/NotificationsMenu.vue";
+import { connectLive, disconnectLive } from "@/services/live";
 import { isDark, setThemePref } from "@/services/theme";
 import {
   srApi,
@@ -287,6 +311,9 @@ import {
   followUpState,
   loadFollowUpCounts,
   onTicketsChanged,
+  deskState,
+  loadDesk,
+  can,
 } from "@/services/srTickets";
 
 const ROLE_LABELS = {
@@ -299,7 +326,21 @@ const REFRESH_MS = 60 * 1000;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-const TEAM_PATHS = ["/dashboard/agents", "/dashboard/settings", "/dashboard/api-clients", "/dashboard/organization"];
+const TEAM_PATHS = [
+  "/dashboard/agents",
+  "/dashboard/settings",
+  "/dashboard/api-clients",
+  "/dashboard/organization",
+  "/dashboard/teams",
+  "/dashboard/roles",
+  "/dashboard/sla",
+  "/dashboard/macros",
+  "/dashboard/automations",
+  "/dashboard/fields",
+  "/dashboard/integrations",
+  "/dashboard/helpdesk",
+  "/dashboard/audit",
+];
 
 // Per-viewer sidebar preference: whether it's hidden (the rail stays).
 const NAV_PREFS_KEY = "srNavPrefs";
@@ -320,7 +361,7 @@ function writeNavPrefs(prefs) {
 
 export default {
   name: "MainLayout",
-  components: { CreateTicketModal, GlobalSearch, IconButton },
+  components: { CreateTicketModal, GlobalSearch, IconButton, NotificationsMenu },
   data() {
     const prefs = readNavPrefs();
     return {
@@ -335,6 +376,13 @@ export default {
       pickedAreaId: null,
       // Page scrolled away from the top (line under the top bar)
       scrolled: false,
+      desk: deskState,
+      views: [],
+      presences: [
+        { value: "online", label: "Online" },
+        { value: "away", label: "Away" },
+        { value: "offline", label: "Offline" },
+      ],
     };
   },
   computed: {
@@ -358,6 +406,9 @@ export default {
     },
     pipelines() {
       return srState.pipelines;
+    },
+    presence() {
+      return this.desk.presence || "offline";
     },
     dueCount() {
       return this.followUps.overdue + this.followUps.dueToday;
@@ -390,7 +441,14 @@ export default {
             {
               items: [
                 { key: "overview", label: "Overview", icon: "house", to: "/dashboard", active: path === "/dashboard" },
+                ...(this.user && this.user.orgId ? [{ key: "day", label: "My day", icon: "calendar-days", to: "/dashboard/my-day", active: path === "/dashboard/my-day" }] : []),
                 { key: "analytics", label: "Analytics", icon: "trending-up", to: "/dashboard/analytics", active: path === "/dashboard/analytics" },
+                ...(this.desk.loaded && can("report:view")
+                  ? [
+                      { key: "reports", label: "Helpdesk reports", icon: "chart-column", to: "/dashboard/reports", active: path === "/dashboard/reports" },
+                      { key: "live", label: "Live", icon: "activity", to: "/dashboard/live", active: path === "/dashboard/live" },
+                    ]
+                  : []),
               ],
             },
             {
@@ -423,6 +481,28 @@ export default {
                 { key: "all", label: "All SRs", icon: "ticket", to: { path: "/dashboard/tickets" }, active: this.isList({}) },
               ],
             },
+            {
+              heading: "Views",
+              items: [
+                { key: "v-open", label: "All open", icon: "inbox", to: { path: "/dashboard/tickets", query: { status: "active" } }, active: this.isList({ status: "active" }) },
+                {
+                  key: "v-sla",
+                  label: "SLA at risk",
+                  icon: "timer",
+                  to: { path: "/dashboard/tickets", query: { status: "active", sla: "at_risk", sort: "sla" } },
+                  active: this.isList({ status: "active", sla: "at_risk" }),
+                },
+                { key: "v-pending", label: "Pending", icon: "pause", to: { path: "/dashboard/tickets", query: { status: "pending" } }, active: this.isList({ status: "pending" }) },
+                { key: "v-solved", label: "Solved today", icon: "circle-check", to: { path: "/dashboard/tickets", query: { solvedToday: "1", status: "done" } }, active: this.isList({ solvedToday: "1", status: "done" }) },
+                ...this.views.map((v) => ({
+                  key: `view-${v.id}`,
+                  label: v.name,
+                  icon: v.shared ? "users" : "list-filter",
+                  to: { path: "/dashboard/tickets", query: { ...v.filters, ...(v.sort ? { sort: v.sort } : {}), viewName: v.name } },
+                  active: this.$route.query.viewName === v.name && this.isList(v.filters),
+                })),
+              ],
+            },
             ...(funnels.length ? [{ heading: "Funnels", items: funnels }] : []),
           ],
         });
@@ -453,13 +533,17 @@ export default {
                       },
                     ],
                   },
+                  { heading: "Helpdesk", items: this.helpdeskItems(path) },
                 ],
               }
             : {
                 id: "team",
                 label: "Team",
                 icon: "users",
-                sections: [{ items: [{ key: "agents", label: "Agents", icon: "users", to: "/dashboard/agents", active: path === "/dashboard/agents" }] }],
+                sections: [
+                  { items: [{ key: "agents", label: "Agents", icon: "users", to: "/dashboard/agents", active: path === "/dashboard/agents" }] },
+                  { heading: "Helpdesk", items: this.helpdeskItems(path) },
+                ],
               },
         );
       }
@@ -520,6 +604,12 @@ export default {
   },
   created() {
     this.refresh();
+    if (this.org) {
+      loadDesk().catch(() => {});
+      this.loadViews();
+      connectLive(this.$store.getters.token);
+    }
+    window.addEventListener("sr-views-changed", this.loadViews);
     this.stopListening = onTicketsChanged(() => this.refresh());
     this.timer = setInterval(() => this.refresh(), REFRESH_MS);
   },
@@ -529,6 +619,8 @@ export default {
   beforeDestroy() {
     this.stopListening();
     clearInterval(this.timer);
+    disconnectLive();
+    window.removeEventListener("sr-views-changed", this.loadViews);
     document.removeEventListener("keydown", this.onGlobalKeydown);
     document.body.style.overflow = "";
   },
@@ -540,9 +632,40 @@ export default {
     },
     // Highlight a sidebar preset only when the list's filters are exactly it
     // (search text, sort, status and page don't count).
+    // The helpdesk settings pages this role may open (macros are everyone's).
+    helpdeskItems(path) {
+      const item = (key, label, icon, to, perm) => (!perm || can(perm) ? [{ key, label, icon, to, active: path === to }] : []);
+      return [
+        ...item("teams", "Teams", "users", "/dashboard/teams", "team:manage"),
+        ...item("roles", "Roles and seats", "shield-check", "/dashboard/roles", "role:manage"),
+        ...item("sla", "SLAs and hours", "timer", "/dashboard/sla", "settings:manage"),
+        ...item("macros", "Macros", "zap", "/dashboard/macros"),
+        ...item("automations", "Automations", "workflow", "/dashboard/automations", "settings:manage"),
+        ...item("fields", "Custom fields", "list-checks", "/dashboard/fields", "settings:manage"),
+        ...item("integrations", "Integrations", "plug", "/dashboard/integrations", "settings:manage"),
+        ...item("helpdesk", "Helpdesk settings", "sliders-horizontal", "/dashboard/helpdesk", "settings:manage"),
+        ...item("audit", "Audit log", "history", "/dashboard/audit", "audit:view"),
+      ];
+    },
+    async loadViews() {
+      try {
+        const { data } = await srApi.list("views", { suppressErrorToast: true });
+        this.views = asArray(data, "views");
+      } catch (e) {
+        this.views = [];
+      }
+    },
+    async setPresence(presence) {
+      try {
+        await srApi.setPresence(presence);
+        this.desk.presence = presence;
+      } catch (e) {
+        // toasted
+      }
+    },
     isList(preset) {
       if (this.$route.path !== "/dashboard/tickets") return false;
-      const keys = Object.keys(this.$route.query).filter((k) => !["q", "sort", "outcome", "page", "sr"].includes(k));
+      const keys = Object.keys(this.$route.query).filter((k) => !["q", "sort", "outcome", "page", "sr", "viewName"].includes(k));
       const wanted = Object.keys(preset);
       return keys.length === wanted.length && wanted.every((k) => String(this.$route.query[k]) === String(preset[k]));
     },
@@ -642,6 +765,30 @@ export default {
 </script>
 
 <style scoped>
+.presence-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--sr-space-2);
+  border-radius: 50%;
+  background: var(--sr-gray-400);
+}
+.presence-dot.is-online {
+  background: var(--sr-success);
+}
+.presence-dot.is-away {
+  background: var(--sr-warning);
+}
+.avatar {
+  position: relative;
+}
+.avatar-presence {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  margin: 0;
+  box-shadow: 0 0 0 2px var(--sr-surface);
+}
 /* ---- Shell: two cards on the grey canvas (desktop). They fill the window
    and never move; only the page inside the page card scrolls. ---- */
 .shell {

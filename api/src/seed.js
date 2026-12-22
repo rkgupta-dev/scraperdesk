@@ -234,3 +234,92 @@ function seedData() {
 }
 
 module.exports = { seedData };
+
+// Helpdesk demo data, once the dataset is loaded and migrated (it uses db()):
+// business hours, teams, SLA policies, macros, automations, a custom field,
+// and conversation history on a few SRs, so every helpdesk screen has
+// something to show. Demo Rentals gets the lot; Northwind a team and an SLA.
+function seedHelpdesk() {
+  const { db, nextId, now } = require("./db");
+  const sla = require("./services/sla");
+  const d = db();
+  const at = now();
+  const byLogin = (orgId, login) => d.agents.find((a) => a.orgId === orgId && a.employeeId === login);
+  const add = (table, row) => {
+    const r = { id: nextId(table), createdAt: at, ...row };
+    d[table].push(r);
+    return r;
+  };
+  const target = (first, next, resolution) => ({ firstResponse: first, nextResponse: next, resolution });
+
+  d.orgs.forEach((org) => {
+    const pipelines = d.pipelines.filter((p) => p.orgId === org.id);
+    const admin = byLogin(org.id, "ADMIN001");
+    const agents = d.agents.filter((a) => a.orgId === org.id && a.role === "AGENT");
+    const hours = add("businessHours", { orgId: org.id, name: "Support hours", utcOffsetMinutes: org.utcOffsetMinutes, schedule: {
+      0: [], 1: [{ start: "09:00", end: "19:00" }], 2: [{ start: "09:00", end: "19:00" }], 3: [{ start: "09:00", end: "19:00" }],
+      4: [{ start: "09:00", end: "19:00" }], 5: [{ start: "09:00", end: "19:00" }], 6: [{ start: "10:00", end: "16:00" }],
+    }, holidays: [] });
+    org.businessHoursId = hours.id;
+    const support = add("teams", {
+      orgId: org.id, name: "Support", memberIds: agents.map((a) => a.id), leadIds: admin ? [admin.id] : [],
+      pipelineIds: pipelines.map((p) => p.id), channels: [], assignmentMode: "round_robin", businessHoursId: null, reassignIdleMinutes: null, lastAssignedAgentId: null,
+    });
+    add("slaPolicies", {
+      orgId: org.id, name: "Urgent and high", order: 1, active: true,
+      conditions: { priorities: ["urgent", "high"], pipelineIds: [], channels: [], teamIds: [], tags: [] },
+      targets: { urgent: target(15, 30, 240), high: target(30, 60, 480), normal: target(null, null, null), low: target(null, null, null) },
+      businessHours: false, businessHoursId: null, pauseStatuses: ["pending", "on_hold"], botCountsAsFirstResponse: null, escalation: { raisePriority: false, reassignToLead: true },
+    });
+    add("slaPolicies", {
+      orgId: org.id, name: "Standard", order: 2, active: true,
+      conditions: { priorities: [], pipelineIds: [], channels: [], teamIds: [], tags: [] },
+      targets: { urgent: target(30, 60, 480), high: target(60, 120, 960), normal: target(120, 240, 1440), low: target(240, 480, 2880) },
+      businessHours: true, businessHoursId: null, pauseStatuses: ["pending", "on_hold"], botCountsAsFirstResponse: null, escalation: { raisePriority: true, reassignToLead: false },
+    });
+    // Agents are online in the demo so round robin has someone to pick.
+    d.agents.filter((a) => a.orgId === org.id).forEach((a) => (a.presence = "online"));
+
+    if (org.slug === "demo") {
+      const arjun = byLogin(org.id, "AGENT002");
+      if (arjun) arjun.skills = ["hindi", "refund"];
+      add("teams", {
+        orgId: org.id, name: "Payments desk", memberIds: arjun ? [arjun.id] : [], leadIds: admin ? [admin.id] : [],
+        pipelineIds: pipelines.filter((p) => p.name === "Payments & Refunds").map((p) => p.id), channels: [], assignmentMode: "least_loaded",
+        businessHoursId: null, reassignIdleMinutes: 30, lastAssignedAgentId: null,
+      });
+      support.pipelineIds = pipelines.filter((p) => p.name !== "Payments & Refunds").map((p) => p.id);
+      add("customFields", { orgId: org.id, key: "vehicle_number", label: "Vehicle number", type: "text", options: [], requiredOnSolve: false, active: true, sort: 1 });
+      add("customFields", { orgId: org.id, key: "root_cause", label: "Root cause", type: "dropdown", options: ["Vehicle fault", "Customer error", "Payment gateway", "Process gap", "Other"], requiredOnSolve: false, active: true, sort: 2 });
+      add("macros", { orgId: org.id, agentId: null, name: "Refund initiated", body: "Hi {{customer.name}}, we've started your refund for {{ticket.code}}. It usually reaches your account in 5-7 working days. — {{agent.name}}, {{org.name}}", actions: [{ type: "status", value: "pending" }, { type: "tag_add", value: "refund" }], usageCount: 4 });
+      add("macros", { orgId: org.id, agentId: null, name: "Need more details", body: "Hi {{customer.name}}, could you share your booking ID and a photo of the issue? That helps us sort out {{ticket.code}} faster.", actions: [{ type: "status", value: "pending" }], usageCount: 2 });
+      add("macros", { orgId: org.id, agentId: null, name: "Resolved, closing", body: "Glad we could help, {{customer.name}}! We're marking {{ticket.code}} as resolved. Just reply if anything else comes up.", actions: [{ type: "status", value: "solved" }], usageCount: 7 });
+      add("triggers", { orgId: org.id, name: "Legal threats are urgent", event: "created", order: 1, active: true, conditions: [{ field: "title", op: "contains", value: "consumer court" }], actions: [{ type: "priority", value: "urgent" }, { type: "tag_add", value: "legal_threat" }, { type: "notify", value: "team_leads", message: "legal threat" }] });
+      add("triggers", { orgId: org.id, name: "Remind after 48 h pending", event: "time", hours: 48, since: "statusChangedAt", order: 1, active: true, conditions: [{ field: "status", op: "is", value: "pending" }], actions: [{ type: "reply", value: "Hi {{customer.name}}, just checking in on {{ticket.code}}. Could you get back to us when you can?" }] });
+      add("triggers", { orgId: org.id, name: "Solve after 96 h pending", event: "time", hours: 96, since: "statusChangedAt", order: 2, active: true, conditions: [{ field: "status", op: "is", value: "pending" }], actions: [{ type: "status", value: "solved" }] });
+    }
+
+    // Channels, tags, requester emails and a few replies on the demo SRs.
+    d.tickets.filter((t) => t.orgId === org.id).forEach((t, i) => {
+      t.channel = ["whatsapp", "webchat", "manual", "whatsapp", "email"][i % 5];
+      if (t.channel === "email") t.contactEmail = `${(t.contactName || "customer").toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`;
+      t.teamId = (d.teams.find((tm) => tm.orgId === org.id && (tm.pipelineIds || []).includes(t.pipelineId)) || {}).id || null;
+      t.tags = /refund|debited|charged/i.test(t.title) ? ["refund", "payment"] : /booking/i.test(t.title) ? ["booking"] : [];
+      if (t.assignedAgentId && t.outcome === "open" && i % 2 === 0) {
+        t.firstRespondedAt = new Date(new Date(t.createdAt).getTime() + 20 * 60000).toISOString();
+        t.lastAgentReplyAt = t.firstRespondedAt;
+        d.activities.push({ id: nextId("activities"), ticketId: t.id, type: "reply_sent", body: `Hi ${t.contactName || "there"}, thanks for reaching out about this. We're looking into it now.`, agentId: t.assignedAgentId, apiClientId: null, fromStageId: null, toStageId: null, meta: { channel: t.channel, delivery: "not_sent", reason: "Demo data" }, visibility: "public", createdAt: t.firstRespondedAt });
+      }
+      if (t.outcome !== "open" && i % 3 === 0) t.csat = { score: [5, 4, 2][i % 3], comment: i % 3 === 2 ? "Took too long" : null, at: t.solvedAt || t.updatedAt, agentId: t.assignedAgentId };
+      sla.applySla(t);
+    });
+    // Bot conversations for the "bot vs human" report.
+    for (let k = 0; k < 14; k++) {
+      const day = new Date(Date.now() + org.utcOffsetMinutes * 60000 - k * 86400000).toISOString().slice(0, 10);
+      const conversations = 30 + ((k * 7) % 11);
+      add("conversationStats", { orgId: org.id, day, conversations, botResolved: Math.round(conversations * 0.72), handovers: Math.round(conversations * 0.18) });
+    }
+  });
+}
+
+module.exports.seedHelpdesk = seedHelpdesk;

@@ -2,18 +2,20 @@
   "name": "scraperdesk-api",
   "version": "1.0.0",
   "private": true,
-  "description": "scraperDesk Ticketing System Management API: SR (service request) tickets — same /api routes and shapes as glacier's /api/crm.",
+  "description": "scraperDesk Ticketing System Management API: SR (service request) tickets \u2014 same /api routes and shapes as glacier's /api/crm.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "reset": "node src/reset.js",
-    "superadmin": "node src/superadmin.js"
+    "superadmin": "node src/superadmin.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",

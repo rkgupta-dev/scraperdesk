@@ -34,6 +34,8 @@ function loadFile() {
     if (migrate(data)) writeFile();
   } else {
     data = seed();
+    migrate(data);
+    require("./seed").seedHelpdesk();
     writeFile();
   }
   return data;
@@ -64,6 +66,8 @@ async function init() {
     console.log(`Imported ${DB_FILE} into ${store.describe} (the file is left as it was).`);
   } else {
     data = seed();
+    migrate(data);
+    require("./seed").seedHelpdesk();
     await save();
     console.log(`Seeded ${store.describe}.`);
   }
@@ -78,6 +82,85 @@ function migrate(d) {
     d.apiClients = [];
     changed = true;
   }
+  changed = migrateHelpdesk(d) || changed;
+  return changed;
+}
+
+// Helpdesk collections (teams, SLAs, roles, …) and the fields they added to
+// orgs, agents and tickets. Every new collection is listed here.
+const HELPDESK_COLLECTIONS = [
+  "teams",
+  "roles",
+  "businessHours",
+  "slaPolicies",
+  "macros",
+  "triggers",
+  "views",
+  "customFields",
+  "eventLog",
+  "notifications",
+  "auditLog",
+  "attachments",
+  "botCsat",
+  "conversationStats",
+];
+
+function migrateHelpdesk(d) {
+  let changed = false;
+  const { HELPDESK_DEFAULTS } = require("./model");
+  const set = (row, key, value) => {
+    if (row[key] === undefined) {
+      row[key] = typeof value === "function" ? value(row) : value;
+      changed = true;
+    }
+  };
+  HELPDESK_COLLECTIONS.forEach((c) => {
+    if (!Array.isArray(d[c])) {
+      d[c] = [];
+      changed = true;
+    }
+  });
+  d.orgs.forEach((o) => Object.entries(HELPDESK_DEFAULTS).forEach(([k, v]) => set(o, k, JSON.parse(JSON.stringify(v)))));
+  d.agents.forEach((a) => {
+    set(a, "identityId", null);
+    set(a, "roleId", null);
+    set(a, "presence", "offline");
+    set(a, "capacity", null);
+    set(a, "skills", []);
+    set(a, "seatType", "full");
+    set(a, "lastSeenAt", null);
+  });
+  d.tickets.forEach((t) => {
+    // A closed disposition already solved the SR; an open one is open, or new if nobody has it yet.
+    set(t, "status", (r) => (r.outcome !== "open" ? "solved" : r.assignedAgentId ? "open" : "new"));
+    set(t, "solvedAt", (r) => (r.outcome !== "open" ? r.closedAt || r.updatedAt : null));
+    set(t, "statusChangedAt", (r) => r.stageChangedAt || r.createdAt);
+    set(t, "closedStatusAt", null);
+    set(t, "channel", (r) => (r.createdByApiClientId ? "api" : "manual"));
+    set(t, "contactEmail", null);
+    set(t, "teamId", null);
+    set(t, "tags", []);
+    set(t, "customFields", {});
+    set(t, "conversationRef", null);
+    set(t, "sla", null);
+    set(t, "firstRespondedAt", null);
+    set(t, "lastCustomerMessageAt", null);
+    set(t, "lastAgentReplyAt", null);
+    set(t, "csat", null);
+    set(t, "mergedInto", null);
+    set(t, "parentId", null);
+    set(t, "followUpOf", null);
+    set(t, "snoozedUntil", null);
+    set(t, "aiSummary", null);
+    set(t, "language", null);
+    set(t, "automationsFired", {});
+  });
+  (d.activities || []).forEach((a) => set(a, "visibility", "internal"));
+  // Built-in roles per org (rbac.js needs db() to be this dataset, which it is by now).
+  const { ensureRoles } = require("./services/rbac");
+  d.orgs.forEach((o) => {
+    if (ensureRoles(o.id)) changed = true;
+  });
   return changed;
 }
 

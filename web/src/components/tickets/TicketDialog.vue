@@ -23,7 +23,7 @@
         </b-button>
       </div>
     </template>
-    <ticket-detail v-if="shownCode" :code="shownCode" in-dialog @open-ticket="$emit('open', $event)"></ticket-detail>
+    <ticket-detail v-if="shownCode" :code="shownCode" in-dialog @open-ticket="$emit('open', $event)" @next="$emit('next')"></ticket-detail>
   </b-modal>
 </template>
 

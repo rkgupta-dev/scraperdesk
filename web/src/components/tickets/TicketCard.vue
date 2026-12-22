@@ -2,7 +2,7 @@
   <!-- One SR as a card (board columns, phone-width lists). The SR code link
        stretches over the whole card: a plain click emits "open" (the list's
        dialog), Cmd/Ctrl-click opens the page in a new tab. The phone link sits above it. -->
-  <article class="ticket-card" :class="{ 'is-closed': ticket.outcome !== 'open' }">
+  <article class="ticket-card" :class="{ 'is-closed': ticket.active === false }">
     <div class="tc-top">
       <a :href="href" class="sr-code tc-link" @click="onLinkClick">
         {{ ticket.code }}<span class="sr-visually-hidden">: {{ ticket.title }}</span>
@@ -15,17 +15,20 @@
     <div class="tc-contact">
       <app-icon name="user" :size="14" class="tc-muted-icon"></app-icon>
       <span class="tc-name">{{ ticket.contactName || "Unknown" }}</span>
-      <a :href="`tel:${ticket.contactMobile}`" class="tc-phone" :aria-label="`Call ${ticket.contactName || 'customer'} on ${ticket.contactMobile}`">
+      <a v-if="ticket.contactMobile && !ticket.masked" :href="`tel:${ticket.contactMobile}`" class="tc-phone" :aria-label="`Call ${ticket.contactName || 'customer'} on ${ticket.contactMobile}`">
         <app-icon name="phone" :size="14"></app-icon>{{ ticket.contactMobile }}
       </a>
+      <span v-else class="tc-phone">{{ ticket.contactMobile || ticket.contactEmail }}</span>
     </div>
 
-    <div v-if="showStage || hasChips" class="tc-chips">
+    <div v-if="showStage || hasChips || ticket.status" class="tc-chips">
+      <status-badge v-if="ticket.status" :status="ticket.status"></status-badge>
       <stage-chip v-if="showStage" :stage="ticket.stage"></stage-chip>
       <span v-if="ticket.outcome === 'open' && ticket.nextFollowUpAt" class="chip" :class="isPast(ticket.nextFollowUpAt) ? 'chip-danger' : 'chip-neutral'">
         <app-icon name="alarm-clock" :size="13"></app-icon>{{ formatRelativeTime(ticket.nextFollowUpAt) }}
       </span>
-      <span v-if="slaBreached" class="chip chip-danger"><app-icon name="timer" :size="13"></app-icon>SLA breached</span>
+      <sla-chip v-if="ticket.slaState && ticket.active" :sla-state="ticket.slaState" compact></sla-chip>
+      <span v-else-if="slaBreached" class="chip chip-danger"><app-icon name="timer" :size="13"></app-icon>SLA breached</span>
       <b-badge v-if="ticket.priority !== 'normal'" :variant="priorityMeta(ticket.priority).variant">{{ priorityMeta(ticket.priority).text }}</b-badge>
     </div>
 
@@ -41,11 +44,13 @@
 
 <script>
 import StageChip from "@/components/StageChip.vue";
+import StatusBadge from "@/components/desk/StatusBadge.vue";
+import SlaChip from "@/components/desk/SlaChip.vue";
 import { ticketPath, formatTime, formatRelativeTime, isPast, priorityMeta } from "@/services/srTickets";
 
 export default {
   name: "TicketCard",
-  components: { StageChip },
+  components: { StageChip, StatusBadge, SlaChip },
   props: {
     ticket: { type: Object, required: true },
     showStage: { type: Boolean, default: false },

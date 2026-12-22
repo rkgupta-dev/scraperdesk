@@ -8,6 +8,12 @@
       <b-button v-if="hasClearable" variant="outline-danger" class="clear-btn" @click="clearFilters">
         <app-icon name="x" :size="16"></app-icon>Clear filters
       </b-button>
+      <b-button v-if="view === 'list'" variant="outline-secondary" class="d-none d-md-inline-flex" @click="saveViewOpen = true">
+        <app-icon name="plus" :size="16"></app-icon>Save view
+      </b-button>
+      <b-button v-if="canExport && view === 'list'" variant="outline-secondary" class="d-none d-md-inline-flex" :disabled="exporting" @click="exportCsv">
+        <app-icon name="download" :size="16"></app-icon>CSV
+      </b-button>
       <segmented-control v-model="view" :options="viewOptions" label="View" class="view-switch"></segmented-control>
     </page-header>
 
@@ -29,9 +35,12 @@
             aria-label="Disposition"
             @change="setFilter('stage', $event)"
           ></b-form-select>
-          <b-form-select :value="f.outcome" :options="outcomeOptions" aria-label="Status" @change="setFilter('outcome', $event === 'open' ? null : $event)"></b-form-select>
+          <b-form-select :value="statusValue" :options="statusOptions" aria-label="Status" @change="setStatusFilter"></b-form-select>
+          <b-form-select :value="f.priority" :options="priorityOptions" aria-label="Priority" @change="setFilter('priority', $event)"></b-form-select>
+          <b-form-select :value="f.sla" :options="slaOptions" aria-label="SLA" @change="setFilter('sla', $event)"></b-form-select>
         </template>
         <b-form-select :value="f.assignee" :options="assigneeOptions" aria-label="Assignee" @change="setFilter('assignee', $event)"></b-form-select>
+        <b-form-select v-if="teams.length" :value="f.team" :options="teamOptions" aria-label="Team" @change="setFilter('team', $event)"></b-form-select>
         <b-form-select :value="f.followUp" :options="followUpOptions" aria-label="Follow-up" @change="setFilter('followUp', $event)"></b-form-select>
         <div class="sort-field">
           <app-icon name="arrow-up-down" :size="16" class="field-icon"></app-icon>
@@ -58,11 +67,35 @@
         <b-button v-if="empty.action" variant="outline-secondary" @click="empty.action.run">{{ empty.action.label }}</b-button>
       </empty-state>
 
-      <div v-else-if="!narrow" class="sr-card">
-        <ticket-table :tickets="tickets" :loading="loading" :sort="f.sort" :show-pipeline="!f.pipeline" :caption="heading" @sort="sortBy" @open="openTicket"></ticket-table>
+      <div v-if="selected.length" class="bulk-bar sr-card" role="region" aria-label="Bulk actions">
+        <strong class="sr-num">{{ selected.length }} selected</strong>
+        <b-form-select v-model="bulkAgent" :options="bulkAgentOptions" size="sm" aria-label="Assign to" @change="runBulk('assign', $event)"></b-form-select>
+        <b-form-select v-model="bulkStatus" :options="bulkStatusOptions" size="sm" aria-label="Set status" @change="runBulk('status', $event)"></b-form-select>
+        <b-form-select v-model="bulkPriority" :options="bulkPriorityOptions" size="sm" aria-label="Set priority" @change="runBulk('priority', $event)"></b-form-select>
+        <b-form-select v-if="teams.length" v-model="bulkTeam" :options="bulkTeamOptions" size="sm" aria-label="Move to team" @change="runBulk('team', $event)"></b-form-select>
+        <b-input-group size="sm" class="bulk-tag">
+          <b-form-input v-model="bulkTag" placeholder="Add tag" aria-label="Tag to add" @keydown.enter.prevent="runBulk('tags_add', [bulkTag])"></b-form-input>
+          <b-input-group-append><b-button variant="outline-secondary" :disabled="!bulkTag.trim()" @click="runBulk('tags_add', [bulkTag])">Add</b-button></b-input-group-append>
+        </b-input-group>
+        <b-button variant="outline-danger" size="sm" @click="runBulk('close')">Close</b-button>
+        <b-button variant="ghost" size="sm" class="ml-auto" @click="selected = []">Clear</b-button>
       </div>
 
-      <div v-else class="card-list" :class="{ 'is-refreshing': loading && tickets.length }">
+      <div v-if="tickets.length && !narrow" class="sr-card">
+        <ticket-table
+          :tickets="tickets"
+          :loading="loading"
+          :sort="f.sort"
+          :show-pipeline="!f.pipeline"
+          :caption="heading"
+          :selectable="canBulk"
+          :selected.sync="selected"
+          @sort="sortBy"
+          @open="openTicket"
+        ></ticket-table>
+      </div>
+
+      <div v-else-if="narrow && (tickets.length || loading)" class="card-list" :class="{ 'is-refreshing': loading && tickets.length }">
         <template v-if="loading && !tickets.length">
           <div v-for="n in 4" :key="n" class="sr-card p-3">
             <b-skeleton width="35%"></b-skeleton>
@@ -108,7 +141,15 @@
       ></ticket-board>
     </template>
 
-    <ticket-dialog :code="openCode" @open="openTicket" @close="closeTicket"></ticket-dialog>
+    <ticket-dialog :code="openCode" @open="openTicket" @next="openNext" @close="closeTicket"></ticket-dialog>
+
+    <b-modal v-model="saveViewOpen" title="Save this view" ok-title="Save" :ok-disabled="!viewName.trim()" centered @ok.prevent="saveView">
+      <b-form-group label="Name" label-for="view-name">
+        <b-form-input id="view-name" v-model="viewName" maxlength="60" placeholder="e.g. Urgent refunds"></b-form-input>
+      </b-form-group>
+      <b-form-checkbox v-if="canShare" v-model="viewShared">Share with the whole team</b-form-checkbox>
+      <p class="sr-meta mt-3 mb-0">It keeps the filters and sort you have now, and shows in the sidebar.</p>
+    </b-modal>
 
     <!-- ---- Filters sheet (phones) ---- -->
     <b-modal v-model="filtersOpen" title="Filters" centered scrollable ok-only ok-title="Show results" ok-variant="primary">
@@ -120,11 +161,20 @@
           <b-form-select id="f-stage" :value="f.stage" :options="stageOptions" @change="setFilter('stage', $event)"></b-form-select>
         </b-form-group>
         <b-form-group label="Status" label-for="f-status">
-          <b-form-select id="f-status" :value="f.outcome" :options="outcomeOptions" @change="setFilter('outcome', $event === 'open' ? null : $event)"></b-form-select>
+          <b-form-select id="f-status" :value="statusValue" :options="statusOptions" @change="setStatusFilter"></b-form-select>
+        </b-form-group>
+        <b-form-group label="Priority" label-for="f-priority">
+          <b-form-select id="f-priority" :value="f.priority" :options="priorityOptions" @change="setFilter('priority', $event)"></b-form-select>
+        </b-form-group>
+        <b-form-group label="SLA" label-for="f-sla">
+          <b-form-select id="f-sla" :value="f.sla" :options="slaOptions" @change="setFilter('sla', $event)"></b-form-select>
         </b-form-group>
       </template>
       <b-form-group label="Assignee" label-for="f-assignee">
         <b-form-select id="f-assignee" :value="f.assignee" :options="assigneeOptions" @change="setFilter('assignee', $event)"></b-form-select>
+      </b-form-group>
+      <b-form-group v-if="teams.length" label="Team" label-for="f-team">
+        <b-form-select id="f-team" :value="f.team" :options="teamOptions" @change="setFilter('team', $event)"></b-form-select>
       </b-form-group>
       <b-form-group label="Follow-up" label-for="f-followup">
         <b-form-select id="f-followup" :value="f.followUp" :options="followUpOptions" @change="setFilter('followUp', $event)"></b-form-select>
@@ -150,6 +200,7 @@ import TicketBoard from "@/components/tickets/TicketBoard.vue";
 import StageTiles from "@/components/tickets/StageTiles.vue";
 import TicketDialog from "@/components/tickets/TicketDialog.vue";
 import { viewport } from "@/services/viewport";
+import toast from "@/toast";
 import {
   srApi,
   srState,
@@ -158,8 +209,15 @@ import {
   activeAgents,
   onTicketsChanged,
   OUTCOMES,
+  STATUSES,
+  PRIORITIES,
   navigate,
   asArray,
+  can,
+  deskState,
+  loadDesk,
+  saveBlob,
+  emitTicketsChanged,
 } from "@/services/srTickets";
 
 const PAGE_SIZE = 25;
@@ -169,7 +227,11 @@ const SORTS = [
   { value: "updated", text: "Recently updated" },
   { value: "followUp", text: "Follow-up soonest" },
   { value: "sla", text: "SLA due soonest" },
+  { value: "priority", text: "Priority" },
+  { value: "oldest", text: "Oldest first" },
 ];
+// The filters that live in the URL (besides q, sort and page).
+const FILTER_KEYS = ["pipeline", "stage", "outcome", "status", "assignee", "followUp", "priority", "team", "sla", "tag", "channel", "solvedToday"];
 const OUTCOME_ORDER = ["open", "won", "lost", "closed"];
 
 // List or board, remembered per viewer.
@@ -204,6 +266,16 @@ export default {
       boardTotal: null,
       refreshKey: 0,
       viewport,
+      selected: [],
+      bulkAgent: null,
+      bulkStatus: null,
+      bulkPriority: null,
+      bulkTeam: null,
+      bulkTag: "",
+      exporting: false,
+      saveViewOpen: false,
+      viewName: "",
+      viewShared: false,
     };
   },
   computed: {
@@ -216,7 +288,14 @@ export default {
       return {
         pipeline: q.pipeline || null,
         stage: q.stage ? Number(q.stage) : null,
-        outcome: q.outcome || "open",
+        outcome: q.outcome || (q.status ? "all" : "open"),
+        status: q.status || null,
+        priority: q.priority || null,
+        team: q.team || null,
+        sla: q.sla || null,
+        tag: q.tag || null,
+        channel: q.channel || null,
+        solvedToday: q.solvedToday || null,
         assignee: q.assignee || null,
         followUp: q.followUp || null,
         sort: q.sort || this.defaultSort,
@@ -236,6 +315,11 @@ export default {
       return this.f.pipeline ? findPipeline(this.f.pipeline) : null;
     },
     heading() {
+      if (this.$route.query.viewName) return this.$route.query.viewName;
+      if (this.f.sla === "at_risk") return "SLA at risk";
+      if (this.f.solvedToday) return "Solved today";
+      if (this.f.status === "pending") return "Pending";
+      if (this.f.status === "active" && !this.f.assignee) return "All open";
       if (this.f.followUp) return this.f.assignee === "me" ? "My follow-ups due" : "Follow-ups due";
       if (this.f.assignee === "me") return "My SRs";
       if (this.f.assignee === "unassigned") return "Unassigned SRs";
@@ -253,6 +337,7 @@ export default {
     },
     countText() {
       if (this.view === "board") return this.boardTotal === null ? "…" : `${this.boardTotal} total`;
+      if (this.f.status) return `${this.total} total`;
       const label = { open: "open", done: "closed", all: "total" }[this.f.outcome] || OUTCOMES.find((o) => o.value === this.f.outcome).text.toLowerCase();
       return `${this.total} ${label}`;
     },
@@ -269,6 +354,57 @@ export default {
         { value: "done", text: "All closed" },
         { value: "all", text: "Open + closed" },
       ];
+    },
+    // The status picker: open dispositions (the default), a helpdesk status, or everything.
+    statusValue() {
+      if (this.f.status) return this.f.status;
+      return this.$route.query.outcome === "all" ? "all" : null;
+    },
+    statusOptions() {
+      return [
+        { value: null, text: "Open dispositions" },
+        { value: "active", text: "Not solved yet" },
+        ...STATUSES.map((st) => ({ value: st.value, text: st.text })),
+        { value: "all", text: "Everything" },
+      ];
+    },
+    priorityOptions() {
+      return [{ value: null, text: "Any priority" }, { value: "urgent,high", text: "High and urgent" }, ...PRIORITIES.map((p) => ({ value: p.value, text: p.text }))];
+    },
+    slaOptions() {
+      return [
+        { value: null, text: "Any SLA" },
+        { value: "at_risk", text: "At risk or breached" },
+        { value: "breached", text: "Breached" },
+        { value: "any", text: "Has an SLA" },
+      ];
+    },
+    teams() {
+      return deskState.teams;
+    },
+    teamOptions() {
+      return [{ value: null, text: "Any team" }, { value: "mine", text: "My teams" }, { value: "none", text: "No team" }, ...this.teams.map((t) => ({ value: String(t.id), text: t.name }))];
+    },
+    canBulk() {
+      return can("ticket:bulk");
+    },
+    canExport() {
+      return can("report:export");
+    },
+    canShare() {
+      return can("settings:manage");
+    },
+    bulkAgentOptions() {
+      return [{ value: null, text: "Assign to…", disabled: true }, { value: "", text: "Unassign" }, ...this.agents.map((a) => ({ value: String(a.id), text: a.name }))];
+    },
+    bulkStatusOptions() {
+      return [{ value: null, text: "Set status…", disabled: true }, ...STATUSES.map((st) => ({ value: st.value, text: st.text }))];
+    },
+    bulkPriorityOptions() {
+      return [{ value: null, text: "Set priority…", disabled: true }, ...PRIORITIES.map((p) => ({ value: p.value, text: p.text }))];
+    },
+    bulkTeamOptions() {
+      return [{ value: null, text: "Move to team…", disabled: true }, { value: "", text: "No team" }, ...this.teams.map((t) => ({ value: String(t.id), text: t.name }))];
     },
     assigneeOptions() {
       return [
@@ -291,11 +427,11 @@ export default {
     // Filters other than the funnel and sort that "Clear" removes.
     hasClearable() {
       const f = this.f;
-      return !!(f.q || f.stage || f.outcome !== "open" || f.assignee || f.followUp);
+      return !!(f.q || f.stage || f.outcome !== "open" || f.status || f.priority || f.team || f.sla || f.tag || f.channel || f.solvedToday || f.assignee || f.followUp);
     },
     activeFilterCount() {
       const f = this.f;
-      return [f.pipeline, f.stage, f.outcome !== "open", f.assignee, f.followUp, f.sort !== this.defaultSort].filter(Boolean).length;
+      return [f.pipeline, f.stage, f.outcome !== "open" && !f.status, f.status, f.priority, f.team, f.sla, f.assignee, f.followUp, f.sort !== this.defaultSort].filter(Boolean).length;
     },
     pageCount() {
       return Math.max(Math.ceil(this.total / PAGE_SIZE), 1);
@@ -306,8 +442,8 @@ export default {
     },
     // Filters shared by the board's columns and the tile counts.
     scopeParams() {
-      const { pipeline, assignee, followUp, q, sort } = this.f;
-      const params = { pipeline, assignee, followUp, q, sort };
+      const { pipeline, assignee, followUp, q, sort, priority, team, tag, channel } = this.f;
+      const params = { pipeline, assignee, followUp, q, sort, priority, team, tag, channel };
       Object.keys(params).forEach((k) => params[k] === null && delete params[k]);
       return params;
     },
@@ -353,7 +489,9 @@ export default {
     empty() {
       const f = this.f;
       if (f.q) return { icon: "search-x", title: `Nothing matches “${f.q}”`, description: "Check the SR code or mobile number, or clear the search.", action: { label: "Clear search", run: () => this.clearSearch() } };
-      if (f.stage || f.outcome !== "open" || (f.assignee && !["me", "unassigned"].includes(f.assignee))) {
+      if (f.sla === "at_risk") return { icon: "timer", title: "Nothing at risk", description: "No open SR is close to missing its SLA." };
+      if (f.solvedToday) return { icon: "circle-check", title: "Nothing solved today yet", description: "SRs solved today show up here." };
+      if (f.stage || f.outcome !== "open" || f.status || f.priority || f.team || f.sla || (f.assignee && !["me", "unassigned"].includes(f.assignee))) {
         return { icon: "search-x", title: "No SRs match these filters", description: "Try a different combination, or clear the filters.", action: { label: "Clear filters", run: () => this.clearFilters() } };
       }
       if (f.followUp) return { icon: "alarm-clock", title: "You're all caught up", description: "No follow-ups are due right now." };
@@ -365,6 +503,7 @@ export default {
   watch: {
     filterKey() {
       this.qInput = this.$route.query.q || "";
+      this.selected = [];
       this.refresh();
     },
     view(view) {
@@ -384,6 +523,7 @@ export default {
     activeAgents()
       .then((agents) => (this.agents = agents))
       .catch(() => {});
+    loadDesk().catch(() => {});
     this.refresh();
     this.stopListening = onTicketsChanged(() => {
       this.refreshKey++;
@@ -458,6 +598,65 @@ export default {
       delete query.sr;
       navigate(this.$router, { path: "/dashboard/tickets", query });
     },
+    setStatusFilter(value) {
+      if (value === "all") return this.setFilter("outcome", "all", { status: null });
+      this.setFilter("status", value, { outcome: null });
+    },
+    // "]" on an open SR: the next one in this page of the list.
+    openNext() {
+      const i = this.tickets.findIndex((t) => t.code === this.openCode);
+      const next = this.tickets[i + 1];
+      if (next) this.openTicket(next.code);
+      else toast.success("That's the last SR on this page.");
+    },
+    async runBulk(action, value) {
+      const codes = this.selected.slice();
+      if (!codes.length) return;
+      try {
+        const { data } = await srApi.bulk(codes, action, value === "" ? null : value);
+        const failed = data.results.filter((r) => !r.ok);
+        if (failed.length) toast.error(`${failed.length} couldn't be changed: ${failed[0].message}`, `${data.updated} of ${codes.length} updated`);
+        else toast.success(`${data.updated} SR${data.updated === 1 ? "" : "s"} updated`);
+        this.selected = [];
+        emitTicketsChanged();
+      } catch (e) {
+        // toasted
+      } finally {
+        this.bulkAgent = this.bulkStatus = this.bulkPriority = this.bulkTeam = null;
+        this.bulkTag = "";
+      }
+    },
+    listParams() {
+      const params = { ...this.f };
+      delete params.page;
+      Object.keys(params).forEach((k) => params[k] === null && delete params[k]);
+      return params;
+    },
+    async exportCsv() {
+      this.exporting = true;
+      try {
+        const { data } = await srApi.exportCsv(this.listParams());
+        saveBlob(data, `srs-${new Date().toISOString().slice(0, 10)}.csv`);
+      } catch (e) {
+        // toasted
+      } finally {
+        this.exporting = false;
+      }
+    },
+    async saveView() {
+      const filters = {};
+      FILTER_KEYS.forEach((k) => this.$route.query[k] && (filters[k] = this.$route.query[k]));
+      if (this.$route.query.q) filters.q = this.$route.query.q;
+      try {
+        await srApi.createIn("views", { name: this.viewName.trim(), filters, sort: this.$route.query.sort || null, shared: this.viewShared });
+        toast.success("View saved");
+        this.saveViewOpen = false;
+        this.viewName = "";
+        window.dispatchEvent(new Event("sr-views-changed"));
+      } catch (e) {
+        // toasted
+      }
+    },
     selectTile(tile) {
       if (tile.key === "all") this.setFilter("stage", null, { outcome: null });
       else this.setFilter("stage", tile.key, { outcome: tile.stage.outcome === "open" ? null : "all" });
@@ -490,6 +689,26 @@ export default {
 </script>
 
 <style scoped>
+.bulk-bar {
+  position: sticky;
+  top: calc(var(--sr-topbar-h, 64px) + var(--sr-space-2));
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sr-space-2);
+  margin-bottom: var(--sr-space-3);
+  padding: var(--sr-space-2) var(--sr-space-3);
+  background: var(--sr-primary-soft);
+  border-color: var(--sr-primary-soft-hover);
+}
+.bulk-bar .custom-select {
+  width: auto;
+  min-width: 140px;
+}
+.bulk-tag {
+  width: 200px;
+}
 .count-pill {
   display: inline-flex;
   align-items: center;

@@ -37,7 +37,9 @@
         <section class="d-head">
           <div class="d-meta">
             <span class="sr-code">{{ ticket.code }}</span>
-            <b-badge :variant="outcomeMeta(ticket.outcome).variant">{{ outcomeMeta(ticket.outcome).text }}</b-badge>
+            <status-badge :status="ticket.status"></status-badge>
+            <b-badge v-if="ticket.outcome !== 'open'" :variant="outcomeMeta(ticket.outcome).variant">{{ outcomeMeta(ticket.outcome).text }}</b-badge>
+            <span class="d-meta-text"><app-icon :name="channelMeta(ticket.channel).icon" :size="13"></app-icon> {{ channelMeta(ticket.channel).text }}</span>
             <span v-if="ticket.pipeline" class="d-meta-text">
               <router-link :to="{ path: '/dashboard/tickets', query: { pipeline: ticket.pipeline.slug } }">{{ ticket.pipeline.name }}</router-link>
               <template v-if="ticket.pipeline.category"> · {{ ticket.pipeline.category }}</template>
@@ -45,7 +47,32 @@
             <b-button variant="outline-secondary" size="sm" class="d-share" aria-label="Copy link" @click="copyLink">
               <app-icon name="link" :size="15"></app-icon><span class="d-none d-sm-inline">Copy link</span>
             </b-button>
+            <b-dropdown right variant="outline-secondary" size="sm" no-caret toggle-class="d-more" aria-label="More actions">
+              <template #button-content><app-icon name="ellipsis" :size="16"></app-icon><span class="sr-visually-hidden">More actions</span></template>
+              <b-dropdown-item v-if="can('ticket:merge')" @click="mergeOpen = true"><app-icon name="git-merge" :size="15"></app-icon>Merge into another SR</b-dropdown-item>
+              <b-dropdown-item v-if="can('ticket:update') && ticket.active" @click="snoozeOpen = true"><app-icon name="pause" :size="15"></app-icon>Snooze</b-dropdown-item>
+              <b-dropdown-item v-if="can('ticket:update')" @click="parentOpen = true"><app-icon name="link" :size="15"></app-icon>{{ ticket.parent ? "Change parent SR" : "Link to a parent SR" }}</b-dropdown-item>
+              <b-dropdown-item v-if="can('ticket:update')" @click="classify"><app-icon name="sparkles" :size="15"></app-icon>Tag and prioritise with AI</b-dropdown-item>
+              <b-dropdown-item v-if="['solved', 'closed'].includes(ticket.status)" @click="suggestFaq"><app-icon name="bot" :size="15"></app-icon>Suggest as an FAQ for the bot</b-dropdown-item>
+              <b-dropdown-item v-if="can('ticket:reply') && ticket.conversationRef" @click="openActions"><app-icon name="zap" :size="15"></app-icon>Run a client action</b-dropdown-item>
+              <template v-if="can('ticket:delete')">
+                <b-dropdown-divider></b-dropdown-divider>
+                <b-dropdown-item variant="danger" @click="remove"><app-icon name="trash-2" :size="15"></app-icon>Delete SR</b-dropdown-item>
+              </template>
+            </b-dropdown>
           </div>
+          <p v-if="ticket.mergedInto" class="d-notice">
+            <app-icon name="git-merge" :size="15"></app-icon>Merged into
+            <a :href="ticketHref(ticket.mergedInto)" @click="openRelated(ticket.mergedInto, $event)">{{ ticket.mergedInto }}</a>
+          </p>
+          <p v-else-if="ticket.followUpOf" class="d-notice">
+            <app-icon name="external-link" :size="15"></app-icon>Follows up on
+            <a :href="ticketHref(ticket.followUpOf)" @click="openRelated(ticket.followUpOf, $event)">{{ ticket.followUpOf }}</a>
+          </p>
+          <p v-if="ticket.snoozedUntil" class="d-notice">
+            <app-icon name="pause" :size="15"></app-icon>Snoozed until {{ formatRelativeTime(ticket.snoozedUntil) }}
+            <b-button variant="link" size="sm" class="p-0" @click="update({ snoozedUntil: null })">Unsnooze</b-button>
+          </p>
 
           <b-form v-if="editingTitle" class="d-title-form" novalidate @submit.prevent="saveTitle">
             <label :for="`title-${ticket.code}`" class="sr-visually-hidden">Title</label>
@@ -67,6 +94,26 @@
           <div v-else class="d-title-row">
             <component :is="inDialog ? 'h2' : 'h1'" class="d-title">{{ ticket.title }}</component>
             <icon-button icon="pencil" label="Edit title" size="sm" @click="startTitleEdit"></icon-button>
+          </div>
+        </section>
+
+        <!-- Status (T2) -->
+        <section class="sr-card sr-card-body d-status" aria-labelledby="status-heading">
+          <h3 id="status-heading" class="sr-overline mb-3">Status</h3>
+          <div class="stage-buttons" role="group" aria-labelledby="status-heading">
+            <button
+              v-for="st in statuses"
+              :key="st.value"
+              type="button"
+              class="stage-btn"
+              :class="{ current: st.value === ticket.status }"
+              :disabled="saving || st.value === ticket.status || !can('ticket:update') || (ticket.status === 'closed')"
+              :aria-current="st.value === ticket.status ? 'true' : null"
+              :title="st.hint"
+              @click="setStatus(st.value)"
+            >
+              {{ st.text }}<kbd v-if="st.value === 'solved'" class="sr-kbd d-none d-lg-inline">S</kbd>
+            </button>
           </div>
         </section>
 
@@ -102,27 +149,15 @@
           </p>
         </section>
 
-        <!-- Comment -->
-        <section class="sr-card sr-card-body d-comment">
-          <b-form @submit.prevent="addComment">
-            <label :for="`comment-${ticket.code}`" class="sr-visually-hidden">Add a comment</label>
-            <b-form-textarea
-              :id="`comment-${ticket.code}`"
-              v-model="comment"
-              rows="3"
-              max-rows="10"
-              placeholder="Add a comment…"
-              @keydown.enter.ctrl.exact.prevent="addComment"
-              @keydown.enter.meta.exact.prevent="addComment"
-            ></b-form-textarea>
-            <div class="d-comment-foot">
-              <span class="sr-meta d-none d-md-inline"><kbd class="sr-kbd">Ctrl</kbd> + <kbd class="sr-kbd">Enter</kbd> to post</span>
-              <b-button type="submit" variant="primary" :disabled="saving || !comment.trim()">
-                <app-icon name="message-square" :size="16"></app-icon>Comment
-              </b-button>
-            </div>
-          </b-form>
-        </section>
+        <!-- Conversation, reply and notes (I1–I3) -->
+        <conversation-panel
+          ref="conversation"
+          class="d-comment"
+          :ticket="ticket"
+          :agents="agents"
+          @changed="load"
+          @split="splitText = $event"
+        ></conversation-panel>
 
         <!-- Activity -->
         <section class="d-activity" aria-labelledby="activity-heading">
@@ -144,17 +179,38 @@
             <div class="customer">
               <div class="customer-text">
                 <div class="customer-name">{{ ticket.contactName || "Unknown" }}</div>
-                <div class="customer-phone">
+                <div v-if="ticket.contactMobile" class="customer-phone">
                   <app-icon name="phone" :size="14"></app-icon>
                   <span class="sr-num">{{ ticket.contactMobile }}</span>
-                  <icon-button icon="copy" label="Copy mobile number" size="sm" class="copy-btn" @click="copy(ticket.contactMobile, 'Mobile number copied')"></icon-button>
+                  <icon-button v-if="!ticket.masked" icon="copy" label="Copy mobile number" size="sm" class="copy-btn" @click="copy(ticket.contactMobile, 'Mobile number copied')"></icon-button>
                 </div>
+                <div v-if="ticket.contactEmail" class="customer-phone">
+                  <app-icon name="mail" :size="14"></app-icon>
+                  <span class="text-truncate">{{ ticket.contactEmail }}</span>
+                </div>
+                <div v-if="ticket.language" class="customer-ref"><span class="text-muted">Language</span> {{ ticket.language }}</div>
                 <div v-if="ticket.reference" class="customer-ref"><span class="text-muted">Ref</span> {{ ticket.reference }}</div>
               </div>
-              <a :href="`tel:${ticket.contactMobile}`" class="call-btn" :aria-label="`Call ${ticket.contactName || 'customer'}`">
+              <a v-if="ticket.contactMobile && !ticket.masked" :href="`tel:${ticket.contactMobile}`" class="call-btn" :aria-label="`Call ${ticket.contactName || 'customer'}`">
                 <app-icon name="phone" :size="18"></app-icon>
               </a>
             </div>
+          </div>
+
+          <div v-if="ticket.slaState" class="side-block">
+            <h3 class="sr-overline">SLA · {{ ticket.slaState.policyName }}</h3>
+            <ul class="sla-list">
+              <li v-for="t in slaRows" :key="t.key" :class="`sla-${t.state}`">
+                <span class="sla-name">{{ t.text }}</span>
+                <span class="sla-time" :title="`Due ${formatTime(t.dueAt)}`">{{ t.label }}</span>
+              </li>
+            </ul>
+            <p v-if="ticket.slaState.paused" class="sr-meta mb-0">Paused while {{ statusText(ticket.status).toLowerCase() }}.</p>
+          </div>
+
+          <div class="side-block">
+            <label :for="`team-${ticket.code}`" class="sr-overline">Team</label>
+            <b-form-select :id="`team-${ticket.code}`" :value="ticket.teamId" :options="teamOptions" :disabled="saving || !can('ticket:update')" @change="update({ teamId: $event })"></b-form-select>
           </div>
 
           <div class="side-block">
@@ -172,6 +228,36 @@
           <div class="side-block">
             <label :for="`priority-${ticket.code}`" class="sr-overline">Priority</label>
             <b-form-select :id="`priority-${ticket.code}`" :value="ticket.priority" :options="priorityOptions" :disabled="saving" @change="update({ priority: $event })"></b-form-select>
+          </div>
+
+          <div class="side-block">
+            <label :for="`tags-${ticket.code}`" class="sr-overline">Tags</label>
+            <b-form-tags
+              :input-id="`tags-${ticket.code}`"
+              :value="ticket.tags || []"
+              separator=" ,"
+              placeholder="Add a tag"
+              remove-on-delete
+              add-on-change
+              tag-variant="light"
+              :disabled="saving || !can('ticket:update')"
+              @input="update({ tags: $event })"
+            ></b-form-tags>
+          </div>
+
+          <div v-for="f in customFields" :key="f.key" class="side-block">
+            <label :for="`cf-${f.key}-${ticket.code}`" class="sr-overline">{{ f.label }}<span v-if="f.requiredOnSolve" class="text-danger"> *</span></label>
+            <b-form-checkbox v-if="f.type === 'checkbox'" :id="`cf-${f.key}-${ticket.code}`" :checked="fieldValue(f) === true" :disabled="saving" @change="saveField(f, $event)">Yes</b-form-checkbox>
+            <b-form-select v-else-if="f.type === 'dropdown'" :id="`cf-${f.key}-${ticket.code}`" :value="fieldValue(f)" :options="[{ value: null, text: '—' }, ...f.options]" :disabled="saving" @change="saveField(f, $event)"></b-form-select>
+            <b-form-input
+              v-else
+              :id="`cf-${f.key}-${ticket.code}`"
+              :value="fieldValue(f)"
+              :type="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'"
+              :disabled="saving"
+              lazy
+              @change="saveField(f, $event)"
+            ></b-form-input>
           </div>
 
           <div v-if="ticket.outcome === 'open'" class="side-block">
@@ -222,6 +308,30 @@
               </dd>
               <dt>Last moved</dt>
               <dd>{{ formatTime(ticket.stageChangedAt) }}</dd>
+              <template v-if="ticket.firstRespondedAt">
+                <dt>First reply</dt>
+                <dd>{{ formatTime(ticket.firstRespondedAt) }}</dd>
+              </template>
+              <template v-if="ticket.solvedAt">
+                <dt>Solved</dt>
+                <dd>{{ formatTime(ticket.solvedAt) }}</dd>
+              </template>
+              <template v-if="ticket.csat">
+                <dt>Rating</dt>
+                <dd><app-icon name="star" :size="13"></app-icon> {{ ticket.csat.score }}/5<template v-if="ticket.csat.comment"><br /><span class="text-muted">“{{ ticket.csat.comment }}”</span></template></dd>
+              </template>
+              <template v-if="ticket.parent">
+                <dt>Parent</dt>
+                <dd><a :href="ticketHref(ticket.parent.code)" @click="openRelated(ticket.parent.code, $event)">{{ ticket.parent.code }}</a> {{ ticket.parent.title }}</dd>
+              </template>
+              <template v-if="ticket.children && ticket.children.length">
+                <dt>Children</dt>
+                <dd>
+                  <span v-for="c in ticket.children" :key="c.code" class="d-block">
+                    <a :href="ticketHref(c.code)" @click="openRelated(c.code, $event)">{{ c.code }}</a> · {{ statusText(c.status) }}
+                  </span>
+                </dd>
+              </template>
               <template v-if="ticket.closedAt">
                 <dt>Closed</dt>
                 <dd>{{ formatTime(ticket.closedAt) }}</dd>
@@ -230,25 +340,48 @@
           </div>
         </section>
 
-        <section v-if="related.length" class="sr-card sr-card-body" aria-labelledby="related-heading">
-          <h3 id="related-heading" class="sr-overline">Also open for this customer</h3>
-          <ul class="related">
-            <li v-for="r in related" :key="r.id">
-              <a :href="ticketHref(r.code)" class="related-link" @click="openRelated(r.code, $event)">
-                <span class="related-top">
-                  <span class="sr-code">{{ r.code }}</span>
-                  <stage-chip :stage="r.stage"></stage-chip>
-                </span>
-                <span class="related-title">{{ r.title }}</span>
-                <span v-if="r.pipeline" class="related-meta">{{ r.pipeline.name }}</span>
-              </a>
-            </li>
-          </ul>
-        </section>
+        <customer-panel :ticket="ticket" @open-ticket="$emit('open-ticket', $event)"></customer-panel>
       </aside>
     </div>
 
     <disposition-modal :stage="targetStage" :saving="saving" @close="targetStage = null" @submit="applyDisposition"></disposition-modal>
+
+    <b-modal v-model="mergeOpen" title="Merge into another SR" ok-title="Merge" :ok-disabled="!mergeInto.trim() || saving" centered @ok.prevent="merge">
+      <p class="sr-meta">Only SRs of the same customer can be merged. This SR is closed and its tags, fields and files move to the other one.</p>
+      <b-form-group label="SR code" label-for="merge-into" class="mb-0">
+        <b-form-input id="merge-into" v-model="mergeInto" placeholder="e.g. SR000012" autocomplete="off"></b-form-input>
+      </b-form-group>
+    </b-modal>
+    <b-modal v-model="parentOpen" title="Parent SR" ok-title="Save" centered @ok.prevent="saveParent">
+      <p class="sr-meta">For one problem that affects many customers (an outage): solving the parent solves its children.</p>
+      <b-form-group label="Parent SR code (empty to unlink)" label-for="parent-code" class="mb-0">
+        <b-form-input id="parent-code" v-model="parentCode" autocomplete="off"></b-form-input>
+      </b-form-group>
+    </b-modal>
+    <b-modal v-model="snoozeOpen" title="Snooze until" ok-title="Snooze" :ok-disabled="!snoozeAt" centered @ok.prevent="snooze">
+      <p class="sr-meta">It leaves the open lists and comes back to you then (or when the customer writes).</p>
+      <input id="snooze-at" v-model="snoozeAt" type="datetime-local" class="form-control" aria-label="Snooze until" />
+      <div class="quick-times mt-2" role="group" aria-label="Quick times">
+        <button v-for="q in quickTimes" :key="q.key" type="button" class="quick-time" @click="snoozeAt = q.at().format('YYYY-MM-DDTHH:mm')">{{ q.label }}</button>
+      </div>
+    </b-modal>
+    <b-modal :visible="!!splitText" title="New SR from this message" ok-title="Create SR" centered @hidden="splitText = null" @ok.prevent="split">
+      <blockquote class="d-quote">{{ splitText }}</blockquote>
+      <b-form-group label="Title" label-for="split-title" class="mb-0">
+        <b-form-input id="split-title" v-model="splitTitle" maxlength="200" :placeholder="(splitText || '').slice(0, 80)"></b-form-input>
+      </b-form-group>
+    </b-modal>
+    <b-modal v-model="faqOpen" title="Suggest an FAQ for the bot" ok-title="Send to scraperAI" :ok-disabled="!faq.question || !faq.answer" centered @ok.prevent="sendFaq">
+      <p class="sr-meta">It goes to scraperAI's knowledge gaps for review before the bot uses it.</p>
+      <b-form-group label="Question" label-for="faq-q"><b-form-input id="faq-q" v-model="faq.question"></b-form-input></b-form-group>
+      <b-form-group label="Answer" label-for="faq-a" class="mb-0"><b-form-textarea id="faq-a" v-model="faq.answer" rows="4"></b-form-textarea></b-form-group>
+    </b-modal>
+    <b-modal v-model="actionsOpen" title="Run a client action" hide-footer centered>
+      <p v-if="!clientActions.length" class="sr-meta mb-0">No actions available.</p>
+      <b-list-group v-else>
+        <b-list-group-item v-for="a in clientActions" :key="a.id" button @click="runAction(a)">{{ a.name }}</b-list-group-item>
+      </b-list-group>
+    </b-modal>
   </div>
 </template>
 
@@ -261,6 +394,11 @@ import DispositionModal from "@/components/DispositionModal.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import IconButton from "@/components/ui/IconButton.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
+import StatusBadge from "@/components/desk/StatusBadge.vue";
+import ConversationPanel from "@/components/desk/ConversationPanel.vue";
+import CustomerPanel from "@/components/desk/CustomerPanel.vue";
+import { confirmDialog } from "@/components/ui/confirm";
+import { onLive } from "@/services/live";
 import {
   srApi,
   srState,
@@ -276,11 +414,20 @@ import {
   isPast,
   defaultFollowUpLocal,
   ticketPath,
+  STATUSES,
+  SLA_TARGETS,
+  statusMeta,
+  channelMeta,
+  slaText,
+  can,
+  deskState,
+  loadDesk,
+  navigate,
 } from "@/services/srTickets";
 
 export default {
   name: "TicketDetail",
-  components: { StageChip, TicketTimeline, DispositionModal, EmptyState, IconButton, SegmentedControl },
+  components: { StageChip, TicketTimeline, DispositionModal, EmptyState, IconButton, SegmentedControl, StatusBadge, ConversationPanel, CustomerPanel },
   props: {
     code: { type: String, required: true },
     inDialog: { type: Boolean, default: false },
@@ -292,7 +439,6 @@ export default {
       notFound: false,
       saving: false,
       agents: [],
-      comment: "",
       targetStage: null,
       editingTitle: false,
       titleDraft: "",
@@ -300,13 +446,26 @@ export default {
       followUpDraft: "",
       followUpNoteDraft: "",
       quickTimes: FOLLOW_UP_QUICK,
-      related: [],
       activityFilter: "all",
       activityOptions: [
         { value: "all", label: "All" },
-        { value: "comments", label: "Comments" },
+        { value: "comments", label: "Notes" },
         { value: "updates", label: "Updates" },
       ],
+      statuses: STATUSES,
+      customFields: [],
+      mergeOpen: false,
+      mergeInto: "",
+      parentOpen: false,
+      parentCode: "",
+      snoozeOpen: false,
+      snoozeAt: "",
+      splitText: null,
+      splitTitle: "",
+      faqOpen: false,
+      faq: { question: "", answer: "" },
+      actionsOpen: false,
+      clientActions: [],
     };
   },
   computed: {
@@ -342,20 +501,35 @@ export default {
     },
     filteredActivities() {
       const all = (this.ticket && this.ticket.activities) || [];
-      if (this.activityFilter === "comments") return all.filter((a) => a.type === "comment");
-      if (this.activityFilter === "updates") return all.filter((a) => a.type !== "comment");
+      const notes = ["comment", "note"];
+      if (this.activityFilter === "comments") return all.filter((a) => notes.includes(a.type));
+      if (this.activityFilter === "updates") return all.filter((a) => !notes.includes(a.type));
       return all;
     },
     activityEmpty() {
-      return this.activityFilter === "comments" ? "No comments yet." : "No activity yet.";
+      return this.activityFilter === "comments" ? "No notes yet." : "No activity yet.";
+    },
+    teamOptions() {
+      return [{ value: null, text: "No team" }, ...deskState.teams.map((t) => ({ value: t.id, text: t.name }))];
+    },
+    slaRows() {
+      const targets = (this.ticket.slaState && this.ticket.slaState.targets) || {};
+      return SLA_TARGETS.filter((t) => targets[t.key]).map((t) => ({ ...t, ...targets[t.key], label: slaText(targets[t.key]) }));
     },
   },
   watch: {
+    parentOpen(open) {
+      if (open) this.parentCode = this.ticket.parent ? this.ticket.parent.code : "";
+    },
+    snoozeOpen(open) {
+      if (open) this.snoozeAt = FOLLOW_UP_QUICK[3].at().format("YYYY-MM-DDTHH:mm");
+    },
+    mergeOpen(open) {
+      if (open) this.mergeInto = "";
+    },
     // The dialog reuses this component when moving to a related SR.
     code() {
       this.ticket = null;
-      this.related = [];
-      this.comment = "";
       this.editingTitle = false;
       this.editingFollowUp = false;
       this.activityFilter = "all";
@@ -364,40 +538,52 @@ export default {
   },
   created() {
     loadPipelines().catch(() => {});
+    loadDesk().catch(() => {});
+    srApi
+      .list("custom-fields", { suppressErrorToast: true })
+      .then(({ data }) => (this.customFields = asArray(data, "customFields").filter((f) => f.active !== false)))
+      .catch(() => {});
+    // Someone else changed this SR: reload (not while this view is writing).
+    this.offLive = onLive("ticket.updated", (d) => {
+      if (!this.ticket || d.code !== this.ticket.code || this.saving) return;
+      clearTimeout(this.liveTimer);
+      this.liveTimer = setTimeout(() => this.load(), 500);
+    });
     srApi
       .agents()
       .then(({ data }) => (this.agents = asArray(data, "agents")))
       .catch(() => {});
     this.load();
   },
+  mounted() {
+    document.addEventListener("keydown", this.onShortcut);
+  },
+  beforeDestroy() {
+    if (this.offLive) this.offLive();
+    clearTimeout(this.liveTimer);
+    document.removeEventListener("keydown", this.onShortcut);
+  },
   methods: {
     outcomeMeta,
     formatTime,
     formatRelativeTime,
     isPast,
+    channelMeta,
+    can,
+    statusText(s) {
+      return statusMeta(s).text;
+    },
     async load() {
       this.loading = true;
       try {
         const { data } = await srApi.ticket(this.code, { suppressErrorToast: true });
         this.ticket = data;
         this.notFound = false;
-        this.loadRelated();
       } catch (error) {
         if (error.response && error.response.status === 404) this.notFound = true;
         else toast.error("Couldn't load the SR.");
       } finally {
         this.loading = false;
-      }
-    },
-    // Other open SRs with the same mobile (list search by number).
-    async loadRelated() {
-      const { code, contactMobile } = this.ticket;
-      try {
-        const { data } = await srApi.tickets({ q: contactMobile, outcome: "open", limit: 6 }, { suppressErrorToast: true });
-        if (!this.ticket || this.ticket.code !== code) return;
-        this.related = asArray(data, "tickets").filter((t) => t.code !== code && t.contactMobile === contactMobile);
-      } catch (e) {
-        this.related = [];
       }
     },
     // Every write: run it, reload the SR (for the timeline), tell the lists.
@@ -427,10 +613,88 @@ export default {
     update(body) {
       return this.run(() => srApi.update(this.ticket.code, body));
     },
-    async addComment() {
-      const text = this.comment.trim();
-      if (!text) return;
-      if (await this.run(() => srApi.comment(this.ticket.code, text))) this.comment = "";
+    setStatus(status) {
+      return this.run(() => srApi.setStatus(this.ticket.code, status), `Status: ${statusMeta(status).text}`);
+    },
+    fieldValue(f) {
+      const v = (this.ticket.customFields || {})[f.key];
+      return v === undefined ? null : v;
+    },
+    saveField(f, value) {
+      return this.update({ customFields: { [f.key]: value === "" ? null : value } });
+    },
+    async merge() {
+      const into = this.mergeInto.trim().toUpperCase();
+      if (await this.run(() => srApi.merge(this.ticket.code, into), `Merged into ${into}`)) {
+        this.mergeOpen = false;
+        this.$emit("open-ticket", into);
+      }
+    },
+    async saveParent() {
+      if (await this.update({ parentCode: this.parentCode.trim().toUpperCase() || null })) this.parentOpen = false;
+    },
+    async snooze() {
+      if (await this.run(() => srApi.update(this.ticket.code, { snoozedUntil: new Date(this.snoozeAt).toISOString() }), "Snoozed")) this.snoozeOpen = false;
+    },
+    async split() {
+      let code = null;
+      const ok = await this.run(async () => {
+        const { data } = await srApi.split(this.ticket.code, this.splitText, this.splitTitle.trim() || null);
+        code = data.code;
+      });
+      if (ok) {
+        this.splitText = null;
+        this.splitTitle = "";
+        toast.success(`${code} created`);
+      }
+    },
+    classify() {
+      return this.run(() => srApi.ai(this.ticket.code, "classify", { apply: true }), "Tagged with AI");
+    },
+    async suggestFaq() {
+      try {
+        const { data } = await srApi.ai(this.ticket.code, "faq");
+        this.faq = { ...data.faq };
+      } catch (e) {
+        this.faq = { question: this.ticket.title, answer: "" };
+      }
+      this.faqOpen = true;
+    },
+    async sendFaq() {
+      if (await this.run(() => srApi.ai(this.ticket.code, "faq", { ...this.faq, send: true }), "Sent to scraperAI")) this.faqOpen = false;
+    },
+    async openActions() {
+      try {
+        const { data } = await srApi.clientActions();
+        this.clientActions = asArray(data, "actions");
+        this.actionsOpen = true;
+      } catch (e) {
+        // toasted
+      }
+    },
+    async runAction(a) {
+      if (await this.run(() => srApi.runClientAction(this.ticket.code, a.id, { name: a.name }), `${a.name} done`)) this.actionsOpen = false;
+    },
+    async remove() {
+      const ok = await confirmDialog(this, { title: `Delete ${this.ticket.code}?`, message: "The SR and its activity are deleted for good.", okTitle: "Delete", danger: true });
+      if (!ok) return;
+      if (await this.run(() => srApi.deleteTicket(this.ticket.code), "SR deleted")) navigate(this.$router, "/dashboard/tickets");
+    },
+    // I8: r reply, n note, a assign to me, s solve, ] next SR. Not while typing or with a dialog open.
+    onShortcut(e) {
+      if (!this.ticket || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return;
+      if (document.querySelector(".modal.show") && !this.inDialog) return;
+      const key = e.key.toLowerCase();
+      const panel = this.$refs.conversation;
+      if (key === "r" && panel) panel.focusReply("reply");
+      else if (key === "n" && panel) panel.focusReply("note");
+      else if (key === "a" && this.me && this.me.orgId && this.ticket.assignedAgentId !== this.me.id) this.assign(this.me.id);
+      else if (key === "s" && this.ticket.status !== "solved" && this.ticket.status !== "closed" && can("ticket:update")) this.setStatus("solved");
+      else if (key === "]") this.$emit("next");
+      else return;
+      e.preventDefault();
     },
     startTitleEdit() {
       this.titleDraft = this.ticket.title;
@@ -550,6 +814,61 @@ export default {
   margin-top: var(--sr-space-2);
 }
 
+.d-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sr-space-2);
+  margin: var(--sr-space-3) 0 0;
+  padding: var(--sr-space-2) var(--sr-space-3);
+  font-size: var(--sr-text-sm);
+  color: var(--sr-text-secondary);
+  background: var(--sr-gray-50);
+  border-radius: var(--sr-radius);
+}
+.d-quote {
+  margin: 0 0 var(--sr-space-3);
+  padding: var(--sr-space-2) var(--sr-space-3);
+  font-size: var(--sr-text-sm);
+  white-space: pre-wrap;
+  background: var(--sr-gray-50);
+  border-left: 3px solid var(--sr-border-strong);
+}
+.sla-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sr-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--sr-text-sm);
+}
+.sla-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sr-space-3);
+  padding: var(--sr-space-1) var(--sr-space-2);
+  border-radius: var(--sr-radius);
+  background: var(--sr-gray-50);
+}
+.sla-time {
+  font-weight: var(--sr-weight-medium);
+}
+.sla-at_risk {
+  color: var(--sr-warning);
+  background: var(--sr-warning-bg) !important;
+}
+.sla-breached {
+  color: var(--sr-danger);
+  background: var(--sr-danger-bg) !important;
+}
+.sla-paused {
+  color: var(--sr-text-muted);
+}
+.stage-btn .sr-kbd {
+  margin-left: var(--sr-space-1);
+}
+
 /* Dispositions */
 .stage-buttons {
   display: flex;
@@ -631,17 +950,6 @@ export default {
   margin-top: 2px;
 }
 
-/* Comment */
-.d-comment-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--sr-space-3);
-  margin-top: var(--sr-space-3);
-}
-.d-comment-foot .sr-meta {
-  margin-right: auto;
-}
 
 /* Activity */
 .d-activity-head {
@@ -775,44 +1083,6 @@ export default {
   margin: 0;
   color: var(--sr-text);
 }
-.related {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sr-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.related-link {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 calc(var(--sr-space-2) * -1);
-  padding: var(--sr-space-2);
-  color: var(--sr-text);
-  border-radius: var(--sr-radius);
-  transition: background-color var(--sr-duration) var(--sr-ease);
-}
-.related-link:hover {
-  color: var(--sr-text);
-  text-decoration: none;
-  background: var(--sr-gray-50);
-}
-.related-top {
-  display: flex;
-  align-items: center;
-  gap: var(--sr-space-2);
-}
-.related-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--sr-text-sm);
-}
-.related-meta {
-  font-size: var(--sr-text-xs);
-  color: var(--sr-text-muted);
-}
 
 /* One column below lg: head, dispositions, customer/details, comment, activity. */
 @media (max-width: 991.98px) {
@@ -832,6 +1102,9 @@ export default {
   .d-head {
     order: 1;
   }
+  .d-status {
+    order: 2;
+  }
   .d-stage {
     order: 2;
   }
@@ -842,6 +1115,7 @@ export default {
     order: 5;
   }
   .d-head,
+  .d-status,
   .d-stage,
   .d-comment,
   .d-activity {

@@ -18,6 +18,9 @@ const TABLES = {
     columns: [
       ["name", "text"], ["slug", "str"], ["codePrefix", "str"], ["utcOffsetMinutes", "int"], ["brandColor", "str"],
       ["logoUrl", "text"], ["defaultDispositions", "json"], ["ticketSeq", "int"], ["active", "bool"], ["createdAt", "date"],
+      ["reopenDays", "int"], ["botCountsAsFirstResponse", "bool"], ["businessHoursId", "int"], ["plan", "json"],
+      ["awayAfterMinutes", "int"], ["slackWebhookUrl", "text"], ["notifyByEmail", "bool"], ["retentionMonths", "int"],
+      ["customerNotifications", "json"], ["csatEnabled", "bool"], ["ai", "json"], ["scraperai", "json"], ["webhooks", "json"],
     ],
     indexes: ["slug"],
   },
@@ -26,8 +29,10 @@ const TABLES = {
     columns: [
       ["orgId", "int"], ["name", "text"], ["employeeId", "str"], ["email", "text"], ["mobile", "str"], ["role", "str"],
       ["status", "int"], ["passwordHash", "text"], ["createdAt", "date"],
+      ["identityId", "str"], ["roleId", "int"], ["presence", "str"], ["capacity", "int"], ["skills", "json"], ["seatType", "str"],
+      ["lastSeenAt", "date"],
     ],
-    indexes: ["orgId", "employeeId"],
+    indexes: ["orgId", "employeeId", "identityId"],
   },
   pipelines: {
     table: "pipelines",
@@ -52,14 +57,19 @@ const TABLES = {
       ["outcome", "str"], ["outcomeReason", "text"], ["contactName", "text"], ["contactMobile", "str"], ["reference", "text"],
       ["assignedAgentId", "int"], ["createdById", "int"], ["nextFollowUpAt", "date"], ["followUpNote", "text"],
       ["slaDueAt", "date"], ["stageChangedAt", "date"], ["closedAt", "date"], ["createdAt", "date"], ["updatedAt", "date"],
+      ["createdByApiClientId", "int"], ["status", "str"], ["solvedAt", "date"], ["statusChangedAt", "date"], ["closedStatusAt", "date"],
+      ["channel", "str"], ["contactEmail", "str"], ["teamId", "int"], ["tags", "json"], ["customFields", "json"],
+      ["conversationRef", "json"], ["sla", "json"], ["firstRespondedAt", "date"], ["lastCustomerMessageAt", "date"],
+      ["lastAgentReplyAt", "date"], ["csat", "json"], ["mergedInto", "str"], ["parentId", "int"], ["followUpOf", "str"],
+      ["snoozedUntil", "date"], ["aiSummary", "text"], ["language", "str"], ["automationsFired", "json"],
     ],
-    indexes: ["orgId", "code", "pipelineId", "contactMobile", "assignedAgentId"],
+    indexes: ["orgId", "code", "pipelineId", "contactMobile", "assignedAgentId", "status", "teamId", "contactEmail"],
   },
   activities: {
     table: "activities",
     columns: [
       ["ticketId", "int"], ["type", "str"], ["body", "text"], ["agentId", "int"], ["apiClientId", "int"],
-      ["fromStageId", "int"], ["toStageId", "int"], ["meta", "json"], ["createdAt", "date"],
+      ["fromStageId", "int"], ["toStageId", "int"], ["meta", "json"], ["createdAt", "date"], ["visibility", "str"],
     ],
     indexes: ["ticketId"],
   },
@@ -70,6 +80,87 @@ const TABLES = {
       ["lastUsedAt", "date"], ["createdById", "int"], ["createdAt", "date"],
     ],
     indexes: ["orgId"],
+  },
+  // Helpdesk collections. Nested settings are JSON columns.
+  teams: {
+    table: "teams",
+    columns: [
+      ["orgId", "int"], ["name", "text"], ["memberIds", "json"], ["leadIds", "json"], ["pipelineIds", "json"], ["channels", "json"],
+      ["assignmentMode", "str"], ["businessHoursId", "int"], ["reassignIdleMinutes", "int"], ["lastAssignedAgentId", "int"], ["createdAt", "date"],
+    ],
+    indexes: ["orgId"],
+  },
+  roles: {
+    table: "roles",
+    columns: [["orgId", "int"], ["name", "text"], ["permissions", "json"], ["system", "str"], ["createdAt", "date"]],
+    indexes: ["orgId"],
+  },
+  businessHours: {
+    table: "business_hours",
+    columns: [["orgId", "int"], ["name", "text"], ["utcOffsetMinutes", "int"], ["schedule", "json"], ["holidays", "json"], ["createdAt", "date"]],
+    indexes: ["orgId"],
+  },
+  slaPolicies: {
+    table: "sla_policies",
+    columns: [
+      ["orgId", "int"], ["name", "text"], ["order", "int"], ["active", "bool"], ["conditions", "json"], ["targets", "json"],
+      ["businessHours", "bool"], ["businessHoursId", "int"], ["pauseStatuses", "json"], ["botCountsAsFirstResponse", "bool"],
+      ["escalation", "json"], ["createdAt", "date"],
+    ],
+    indexes: ["orgId"],
+  },
+  macros: {
+    table: "macros",
+    columns: [["orgId", "int"], ["agentId", "int"], ["name", "text"], ["body", "text"], ["actions", "json"], ["usageCount", "int"], ["createdAt", "date"]],
+    indexes: ["orgId"],
+  },
+  triggers: {
+    table: "triggers",
+    columns: [["orgId", "int"], ["name", "text"], ["event", "str"], ["conditions", "json"], ["actions", "json"], ["active", "bool"], ["order", "int"], ["createdAt", "date"]],
+    indexes: ["orgId"],
+  },
+  views: {
+    table: "views",
+    columns: [["orgId", "int"], ["agentId", "int"], ["name", "text"], ["filters", "json"], ["sort", "str"], ["columns", "json"], ["createdAt", "date"]],
+    indexes: ["orgId"],
+  },
+  customFields: {
+    table: "custom_fields",
+    columns: [["orgId", "int"], ["key", "str"], ["label", "text"], ["type", "str"], ["options", "json"], ["requiredOnSolve", "bool"], ["active", "bool"], ["sort", "int"]],
+    indexes: ["orgId"],
+  },
+  eventLog: {
+    table: "event_log",
+    columns: [
+      ["orgId", "int"], ["direction", "str"], ["eventId", "str"], ["type", "str"], ["target", "text"], ["payload", "json"],
+      ["attempts", "int"], ["status", "str"], ["lastError", "text"], ["nextAttemptAt", "date"], ["createdAt", "date"],
+    ],
+    indexes: ["orgId", "eventId", "status"],
+  },
+  notifications: {
+    table: "notifications",
+    columns: [["orgId", "int"], ["agentId", "int"], ["type", "str"], ["title", "text"], ["body", "text"], ["ticketCode", "str"], ["read", "bool"], ["createdAt", "date"]],
+    indexes: ["orgId", "agentId"],
+  },
+  auditLog: {
+    table: "audit_log",
+    columns: [["orgId", "int"], ["agentId", "int"], ["action", "str"], ["target", "text"], ["detail", "json"], ["createdAt", "date"]],
+    indexes: ["orgId"],
+  },
+  attachments: {
+    table: "attachments",
+    columns: [["orgId", "int"], ["ticketId", "int"], ["filename", "text"], ["mime", "str"], ["size", "int"], ["path", "text"], ["agentId", "int"], ["createdAt", "date"]],
+    indexes: ["orgId", "ticketId"],
+  },
+  botCsat: {
+    table: "bot_csat",
+    columns: [["orgId", "int"], ["chatId", "str"], ["conversationId", "str"], ["score", "int"], ["comment", "text"], ["createdAt", "date"]],
+    indexes: ["orgId"],
+  },
+  conversationStats: {
+    table: "conversation_stats",
+    columns: [["orgId", "int"], ["day", "str"], ["conversations", "int"], ["botResolved", "int"], ["handovers", "int"]],
+    indexes: ["orgId", "day"],
   },
 };
 const COLLECTIONS = Object.keys(TABLES);

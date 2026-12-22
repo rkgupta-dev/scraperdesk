@@ -21,7 +21,7 @@
 
       <b-form-row>
         <b-col sm="6">
-          <b-form-group label="Customer mobile" label-size="sm">
+          <b-form-group label="Customer mobile" label-size="sm" :description="contactEmail ? 'Optional with an email' : null">
             <b-form-input
               v-model="contactMobile"
               size="sm"
@@ -40,6 +40,19 @@
 
       <b-form-row>
         <b-col sm="6">
+          <b-form-group label="Customer email" label-size="sm" description="A mobile or an email is needed.">
+            <b-form-input v-model.trim="contactEmail" size="sm" type="email" placeholder="Optional" :state="contactEmail && !validEmail ? false : null"></b-form-input>
+          </b-form-group>
+        </b-col>
+        <b-col sm="6">
+          <b-form-group label="Came in by" label-size="sm">
+            <b-form-select v-model="channel" size="sm" :options="channels"></b-form-select>
+          </b-form-group>
+        </b-col>
+      </b-form-row>
+
+      <b-form-row>
+        <b-col sm="6">
           <b-form-group label="Reference" label-size="sm" description="Booking ID, vehicle no., etc.">
             <b-form-input v-model.trim="reference" size="sm" placeholder="Optional"></b-form-input>
           </b-form-group>
@@ -47,6 +60,19 @@
         <b-col sm="6">
           <b-form-group label="Priority" label-size="sm">
             <b-form-select v-model="priority" size="sm" :options="priorities"></b-form-select>
+          </b-form-group>
+        </b-col>
+      </b-form-row>
+
+      <b-form-row>
+        <b-col v-if="teams.length" sm="6">
+          <b-form-group label="Team" label-size="sm" description="Empty: the funnel's team.">
+            <b-form-select v-model="teamId" size="sm" :options="teamOptions"></b-form-select>
+          </b-form-group>
+        </b-col>
+        <b-col :sm="teams.length ? 6 : 12">
+          <b-form-group label="Tags" label-size="sm">
+            <b-form-tags v-model="tags" size="sm" separator=" ," remove-on-delete placeholder="Optional"></b-form-tags>
           </b-form-group>
         </b-col>
       </b-form-row>
@@ -70,7 +96,7 @@
 
 <script>
 import toast from "@/toast";
-import { srApi, srState, loadPipelines, emitTicketsChanged, PRIORITIES, ticketPath, errorMessage, navigate } from "@/services/srTickets";
+import { srApi, srState, loadPipelines, emitTicketsChanged, PRIORITIES, CHANNELS, deskState, ticketPath, errorMessage, navigate } from "@/services/srTickets";
 
 export default {
   name: "CreateTicketModal",
@@ -91,8 +117,26 @@ export default {
     validMobile() {
       return /^(\+?91)?\d{10}$/.test(this.contactMobile.replace(/[\s-]/g, ""));
     },
+    validEmail() {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.contactEmail);
+    },
+    // A mobile, an email, or both; whatever is filled in must be valid.
+    validContact() {
+      const mobileOk = !this.contactMobile || this.validMobile;
+      const emailOk = !this.contactEmail || this.validEmail;
+      return mobileOk && emailOk && (this.validMobile || this.validEmail);
+    },
     valid() {
-      return !!this.pipelineId && !!this.title && this.validMobile;
+      return !!this.pipelineId && !!this.title && this.validContact;
+    },
+    channels() {
+      return CHANNELS.filter((c) => c.value !== "api").map((c) => ({ value: c.value, text: c.value === "manual" ? "In person / other" : c.text }));
+    },
+    teams() {
+      return deskState.teams;
+    },
+    teamOptions() {
+      return [{ value: null, text: "The funnel's team" }, ...this.teams.map((t) => ({ value: t.id, text: t.name }))];
     },
   },
   watch: {
@@ -113,6 +157,10 @@ export default {
         pipelineId: this.presetPipelineId || null,
         title: "",
         contactMobile: "",
+        contactEmail: "",
+        channel: "voice",
+        teamId: null,
+        tags: [],
         contactName: "",
         reference: "",
         priority: "normal",
@@ -128,9 +176,13 @@ export default {
       const body = {
         pipeline: this.pipelineId,
         title: this.title,
-        contactMobile: this.contactMobile.replace(/[\s-]/g, ""),
         priority: this.priority,
+        channel: this.channel,
       };
+      if (this.contactMobile) body.contactMobile = this.contactMobile.replace(/[\s-]/g, "");
+      if (this.contactEmail) body.contactEmail = this.contactEmail;
+      if (this.teamId) body.teamId = this.teamId;
+      if (this.tags.length) body.tags = this.tags;
       if (this.contactName) body.contactName = this.contactName;
       if (this.reference) body.reference = this.reference;
       if (this.note.trim()) body.note = this.note.trim();

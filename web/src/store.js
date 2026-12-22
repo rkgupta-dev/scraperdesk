@@ -145,6 +145,15 @@ export default new Vuex.Store({
       commit("UPDATE_ORG", user.org);
       return user;
     },
+    // One login from scraperAI (A1): the same session as a password sign-in.
+    async ssoRequest({ commit }, token) {
+      const { data } = await HTTP.post("/auth/scraperai", { token }, { suppressErrorToast: true });
+      const user = data.userData;
+      commit("UPDATE_TOKEN", user.token);
+      commit("UPDATE_LOGIN", user);
+      commit("UPDATE_ORG", user.org);
+      return user;
+    },
     // Super admin: switch org. Callers reload the app so no cached data from
     // the previous org survives.
     switchOrg({ commit }, orgId) {

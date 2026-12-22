@@ -11,6 +11,7 @@ const { hashPassword, publicAgent, requireAuth, requireOrg, requireAdmin, requir
 const {
   OUTCOMES,
   ORG_DEFAULTS,
+  HELPDESK_DEFAULTS,
   uniqueSlug,
   findOrg,
   publicOrg,
@@ -121,6 +122,8 @@ router.get("/orgs", (req, res) => {
     agents: orgAgents(o.id).filter((a) => a.status === 1).length,
     funnels: orgPipelines(o.id).length,
     openTickets: orgTickets(o.id).filter((t) => t.outcome === "open").length,
+    plan: o.plan,
+    seats: require("../services/rbac").seatUsage(o),
   }));
   res.json({ orgs });
 });
@@ -149,11 +152,13 @@ router.post("/orgs", (req, res) => {
     ticketSeq: 0,
     active: true,
     createdAt: at,
+    ...JSON.parse(JSON.stringify(HELPDESK_DEFAULTS)),
   };
   const error = applyOrgInput(org, { ...body, slug: body.slug || org.slug }, { superAdmin: true });
   if (error) return res.status(400).json({ message: error });
   org.id = nextId("orgs");
   db().orgs.push(org);
+  require("../services/rbac").ensureRoles(org.id);
 
   const agent = {
     id: nextId("agents"),
@@ -166,6 +171,13 @@ router.post("/orgs", (req, res) => {
     status: 1,
     passwordHash: hashPassword(admin.password),
     createdAt: at,
+    identityId: null,
+    roleId: null,
+    presence: "offline",
+    capacity: null,
+    skills: [],
+    seatType: "full",
+    lastSeenAt: null,
   };
   db().agents.push(agent);
 

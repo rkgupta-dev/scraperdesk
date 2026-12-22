@@ -41,7 +41,8 @@ function signToken(agent) {
 function publicAgent(agent) {
   if (!agent) return null;
   const { id, orgId, name, employeeId, email, mobile, role, status, createdAt } = agent;
-  return { id, orgId, name, employeeId, email, mobile, role, status, createdAt };
+  const { roleId = null, seatType = "full", presence = "offline", capacity = null, skills = [], identityId = null, lastSeenAt = null } = agent;
+  return { id, orgId, name, employeeId, email, mobile, role, status, createdAt, roleId, seatType, presence, capacity, skills, scraperaiLinked: !!identityId, lastSeenAt };
 }
 
 // ---- API clients ---------------------------------------------------------------
@@ -55,6 +56,7 @@ const SCOPES = [
   { key: "tickets:update", label: "Edit SRs (title, priority, contact, reference, follow-up)" },
   { key: "tickets:disposition", label: "Apply dispositions (move, close, reopen)" },
   { key: "tickets:assign", label: "Assign and unassign SRs" },
+  { key: "tickets:reply", label: "Reply to customers from SRs" },
   { key: "agents:read", label: "List agents" },
   { key: "analytics:read", label: "View analytics" },
 ];
@@ -72,6 +74,12 @@ const API_CLIENT_ROUTES = [
   ["PATCH", /^\/crm\/tickets\/[^/]+$/, "tickets:update"],
   ["PATCH", /^\/crm\/tickets\/[^/]+\/stage$/, "tickets:disposition"],
   ["PATCH", /^\/crm\/tickets\/[^/]+\/assign$/, "tickets:assign"],
+  ["PATCH", /^\/crm\/tickets\/[^/]+\/status$/, "tickets:update"],
+  ["POST", /^\/crm\/tickets\/[^/]+\/notes$/, "tickets:comment"],
+  ["POST", /^\/crm\/tickets\/[^/]+\/replies$/, "tickets:reply"],
+  ["GET", /^\/crm\/tickets\/[^/]+\/conversation$/, "tickets:read"],
+  ["GET", /^\/crm\/customers$/, "tickets:read"],
+  ["GET", /^\/desk\/teams$/, "tickets:read"],
   ["GET", /^\/outreach\/agents$/, "agents:read"],
   ["GET", /^\/crm\/analytics$/, "analytics:read"],
   ["GET", /^\/crm\/analytics\/report$/, "analytics:read"],
@@ -125,6 +133,8 @@ function authenticateApiClient(key, req, res, next) {
 // "Authorization: Bearer <token>" → req.agent (active agents only) and
 // req.org (the agent's org, or for a super admin the X-Org-Id one, or null).
 function requireAuth(req, res, next) {
+  // Several routers guard the same paths; authenticate once per request.
+  if (req.agent) return next();
   const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "");
   const apiKey = req.headers["x-api-key"] || (match && match[1].startsWith(API_KEY_PREFIX) ? match[1] : null);
   if (apiKey) return authenticateApiClient(String(apiKey).trim(), req, res, next);
@@ -150,7 +160,20 @@ function requireAuth(req, res, next) {
   }
   req.agent = agent;
   req.org = org;
+  seen(agent);
   next();
+}
+
+// Presence (A4): any request counts as activity. Kept in memory and written
+// with the next save; an agent that went away by inactivity comes back online.
+function seen(agent) {
+  agent.lastSeenAt = new Date().toISOString();
+  if (agent.presence === "away" && agent.presenceAuto) {
+    agent.presence = "online";
+    agent.presenceAuto = false;
+    agent.presenceChangedAt = agent.lastSeenAt;
+    require("./services/realtime").publish(agent.orgId, "presence", { agentId: agent.id, presence: "online" });
+  }
 }
 
 // Org-scoped routes: a super admin must have picked an org.
